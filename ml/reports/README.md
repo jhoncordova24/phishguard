@@ -25,7 +25,12 @@ ruta es solo "/"). Modelo ganador: **XGBoost**. Ficha completa en `ml/models/mod
 | Subsección | Archivo | Contenido |
 |---|---|---|
 | 5.1.2 Comprensión de los datos | `figura_distribucion_clases.png` | Distribución de clases por repositorio |
+| 5.1.3 Preparación de los datos | `fig_embudo_datos.png` | Embudo de depuración, balanceo y partición (758.009 → 294.857 → 50.000 → 40.000 / 10.000 URL) |
+| 5.1.3 Preparación de los datos | `fig_anatomia_url.png` | Ejemplo de señales léxicas: URL legítima frente a URL de phishing |
 | 5.1.5 Evaluación | `figura_matrices_confusion.png` | Matrices de confusión de RF y XGBoost en prueba |
+| 5.1.5 Evaluación | `fig_comparacion_velocidad.png` | Latencia de inferencia: Random Forest (12,42 ms) frente a XGBoost (0,48 ms) y límite de 50 ms |
+
+Las tres figuras `fig_*` son explicativas y se elaboraron a partir de los resultados oficiales de la Iteración 2.
 
 ## `tables/diagnosticos/` (auxiliares, NO son criterio de decisión)
 
