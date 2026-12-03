@@ -232,3 +232,9 @@ ml/_quick_run/
 ml/archive/*/data/
 ml/archive/*/models/*.joblib
 ml/archive/*/reports/environment.json
+
+# Base de datos local y secreto JWT de la API
+/data/
+
+# Resultados estadísticos del estudio (contienen datos del centro de trabajo)
+analysis/oe3_pretest_postest/resultados/

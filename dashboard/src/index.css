@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root { color-scheme: dark; }
+body { @apply bg-[#0a0f1a] text-slate-200 antialiased; }
+
+@layer components {
+  .card { @apply rounded-xl border border-white/10 bg-[#111a2b] p-4; }
+  .input { @apply rounded-lg border border-white/15 bg-[#0a0f1a] px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500 disabled:opacity-50; }
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm font-medium hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply border-sky-600 bg-sky-600 text-white hover:bg-sky-500; }
+  .th { @apply px-3 py-2 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase; }
+  .td { @apply border-t border-white/5 px-3 py-2 text-sm; }
+}

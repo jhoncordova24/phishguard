@@ -1,0 +1,335 @@
+"""Pruebas de la API. Usan una base de datos temporal, nunca data/phishguard.db."""
+
+import csv
+import hashlib
+import io
+import json
+import shutil
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from api.config import Settings
+from api.main import create_app
+from api.metrics import kpis, latency_stats, resource_delta
+from api.ml_service import MLService, ModelIntegrityError, browser_host, is_whitelisted
+from api.models import AdminUser, NavigationEvent
+from api.security import create_token
+
+CLAVE = "Clave-de-prueba-1*"
+SECRETO = "s" * 40
+URL_PHISHING = "https://paypal.com.account-verify-security.xyz/login/confirm?user=1&token=abc"
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(db_path=tmp_path / "test.db", admin_username="admin",
+                    admin_password=CLAVE, jwt_secret=SECRETO)
+
+
+@pytest.fixture
+def client(settings):
+    with TestClient(create_app(settings)) as c:
+        yield c
+
+
+@pytest.fixture
+def auth(client):
+    r = client.post("/auth/login", json={"username": "admin", "password": CLAVE})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def analizar(client, url, pc="PC-LYB-01", **extra):
+    r = client.post("/predict", json={"url": url, "pc_code": pc, **extra})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def insertar(client, accion, auditoria="pending", fecha=None, **campos):
+    """Inserta un evento directo, para probar indicadores sin depender del modelo."""
+    with client.app.state.session_factory() as db:
+        e = NavigationEvent(
+            station_id=1, url="http://x.test/a", domain="x.test",
+            prediction=int(accion == "blocked"), action_taken=accion, model_version="t",
+            audit_status=auditoria, **({"created_at": fecha} if fecha else {}), **campos)
+        db.add(e)
+        db.commit()
+        return e.id
+
+
+# --- Integridad del modelo ---------------------------------------------------
+
+def test_sha256_coincide_con_la_ficha(client, settings):
+    real = hashlib.sha256(settings.model_path.read_bytes()).hexdigest()
+    ficha = json.loads(settings.model_card_path.read_text(encoding="utf-8"))
+    info = client.get("/model-info").json()
+    assert real == ficha["sha256_modelo"] == info["sha256"]
+    assert info["sha256_verified"] is True
+    assert info["metrics"] == ficha["metricas_test"]
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_modelo_alterado_no_se_carga(tmp_path, settings, monkeypatch):
+    alterado = tmp_path / "modelo.joblib"
+    shutil.copy(settings.model_path, alterado)
+    alterado.write_bytes(alterado.read_bytes() + b"x")
+    monkeypatch.setattr("api.ml_service.joblib.load", lambda *_: pytest.fail("no debía cargarse"))
+    with pytest.raises(ModelIntegrityError):
+        MLService(alterado, settings.model_card_path)
+
+
+# --- Base de datos -----------------------------------------------------------
+
+def test_pragmas_y_seeder_idempotente(settings):
+    for _ in range(2):  # arrancar dos veces no duplica nada
+        with TestClient(create_app(settings)) as c:
+            with c.app.state.session_factory() as db:
+                assert db.execute(text("PRAGMA journal_mode")).scalar() == "wal"
+                assert db.execute(text("PRAGMA foreign_keys")).scalar() == 1
+                assert db.execute(text("SELECT COUNT(*) FROM stations")).scalar() == 21
+                por_sede = db.execute(text("SELECT branch, COUNT(*) FROM stations GROUP BY branch"))
+                assert dict(por_sede.all()) == {
+                    "Oficinas LYB": 13, "Tienda Piura": 5, "Tienda Grau": 3}
+                assert db.execute(text("SELECT COUNT(*) FROM admin_users")).scalar() == 2
+
+
+# --- Autenticación -----------------------------------------------------------
+
+@pytest.mark.parametrize("ruta", ["/dashboard/summary", "/dashboard/oe2-performance", "/stations",
+                                  "/whitelist", "/events", "/reports/export.csv"])
+def test_rutas_protegidas(client, ruta):
+    assert client.get(ruta).status_code == 401
+    assert client.get(ruta, headers={"Authorization": "Bearer falso"}).status_code == 401
+
+
+def test_login_incorrecto(client):
+    r = client.post("/auth/login", json={"username": "admin", "password": "no"})
+    assert r.status_code == 401
+
+
+# --- Predicción y lista blanca -----------------------------------------------
+
+def test_predict_registra_evento_y_estacion(client, auth):
+    r = analizar(client, URL_PHISHING, ip_address="192.168.1.20", t_ext_ms=3.5)
+    assert r["prediction"] == int(r["probability"] >= 0.5) == 1
+    assert r["action"] == "blocked"
+    assert r["t_inf_ms"] > 0 and r["t_ext_ms"] == 3.5
+    estacion = client.get("/stations/1", headers=auth).json()
+    assert estacion["ip_address"] == "192.168.1.20" and estacion["last_seen_at"]
+    assert client.get("/events", headers=auth).json()["total"] == 1
+
+
+def test_predict_errores(client):
+    def codigo(url, pc="PC-LYB-01"):
+        return client.post("/predict", json={"url": url, "pc_code": pc}).status_code
+
+    assert codigo("http://localhost/x") == 422
+    assert codigo("http://[::1") == 422
+    assert codigo(URL_PHISHING, "PC-NOEXISTE") == 404
+
+
+@pytest.mark.parametrize("url", ["https://es.wikipedia.org/wiki/Phishing",
+                                 "https://github.com/org/repo/blob/main/a.py",
+                                 "https://www.sunat.gob.pe/menu?x=1"])
+def test_whitelist(client, auth, url):
+    r = analizar(client, url)
+    assert (r["action"], r["prediction"]) == ("whitelisted", 0)
+    assert r["t_inf_ms"] is None and r["probability"] is None
+    assert client.get("/events", headers=auth).json()["total"] == 1
+
+
+@pytest.mark.parametrize("url", [
+    URL_PHISHING,
+    "https://google.com@evil.xyz/a",
+    "https://google.com%2F@evil.xyz/a",
+    "https://evil.xyz\\@google.com/a",
+    "https://notgoogle.com/a",
+    "https://google.com.evil.xyz/a",
+])
+def test_whitelist_no_se_puede_enganar(url):
+    assert not is_whitelisted(browser_host(url), {"google.com", "paypal.com"})
+
+
+def test_crud_whitelist(client, auth):
+    r = client.post("/whitelist", headers=auth, json={"domain": "Mi-Proveedor.pe"})
+    assert r.status_code == 201 and r.json()["domain"] == "mi-proveedor.pe"
+    item = r.json()["id"]
+    assert analizar(client, "https://mi-proveedor.pe/x")["action"] == "whitelisted"
+    repetido = client.post("/whitelist", headers=auth, json={"domain": "mi-proveedor.pe"})
+    assert repetido.status_code == 409
+    for malo in ("https://a.com/x", "gob.pe", "github.io", "com"):
+        assert client.post("/whitelist", headers=auth, json={"domain": malo}).status_code == 422
+    editado = client.put(f"/whitelist/{item}", headers=auth, json={"domain": "otro.pe"})
+    assert editado.json()["domain"] == "otro.pe"
+    assert client.delete(f"/whitelist/{item}", headers=auth).status_code == 204
+
+
+# --- Telemetría --------------------------------------------------------------
+
+def test_tiempos_del_cliente_una_sola_vez(client, auth):
+    eid = analizar(client, URL_PHISHING)["event_id"]
+    cuerpo = {"t_com_ms": 10, "t_act_ms": 5, "t_total_ms": 40}
+    ruta = f"/telemetry/events/{eid}/client-timing"
+    assert client.patch(ruta, json=cuerpo).status_code == 200
+    assert client.patch(ruta, json=cuerpo).status_code == 409
+    assert client.patch("/telemetry/events/999/client-timing", json=cuerpo).status_code == 404
+    assert client.get("/events", headers=auth).json()["items"][0]["t_total_ms"] == 40
+
+
+def test_hardware_y_oe2(client, auth):
+    for fase, cpu, ram in [("basal", 10, 4000), ("operacion", 12, 4100)]:
+        assert client.post("/telemetry/hardware", json={
+            "source_type": "endpoint", "pc_code": "PC-LYB-01", "phase": fase,
+            "cpu_pct": cpu, "ram_mb": ram}).status_code == 201
+    client.post("/telemetry/hardware",
+                json={"source_type": "server", "phase": "basal", "cpu_pct": 1, "ram_mb": 100})
+    assert client.post("/telemetry/hardware", json={
+        "source_type": "endpoint", "phase": "basal", "cpu_pct": 1, "ram_mb": 1}).status_code == 422
+    insertar(client, "blocked", t_inf_ms=1.0, t_total_ms=300.0)
+
+    datos = client.get("/dashboard/oe2-performance", headers=auth).json()
+    pc = next(s for s in datos["stations"] if s["pc_code"] == "PC-LYB-01")
+    assert pc["delta_cpu_pct"]["delta"] == 2 and pc["delta_cpu_pct"]["ok"] is True
+    assert pc["delta_ram_mb"]["delta"] == 100 and pc["delta_ram_mb"]["ok"] is True
+    assert pc["t_inf"]["avg_ok"] is True and pc["t_total"]["avg_ok"] is False
+    assert datos["server"]["delta_cpu_pct"]["delta"] is None  # falta la fase de operación
+    assert len(datos["stations"]) == 21
+
+
+def test_hardware_en_lote_y_consulta_de_estacion(client):
+    muestra = {"source_type": "endpoint", "pc_code": "pc-lyb-01", "phase": "basal",
+               "cpu_pct": 1, "ram_mb": 10, "recorded_at": "2026-11-10T10:00:00-05:00"}
+    r = client.post("/telemetry/hardware", json=[muestra, {**muestra, "phase": "operacion"}])
+    assert r.status_code == 201 and r.json() == {"inserted": 2}
+    with client.app.state.session_factory() as db:
+        hora = db.execute(text("SELECT recorded_at FROM hardware_metrics LIMIT 1")).scalar()
+        assert hora.startswith("2026-11-10 15:00:00")
+    malo = [muestra, {**muestra, "pc_code": "PC-NOEXISTE"}]
+    assert client.post("/telemetry/hardware", json=malo).status_code == 404
+    assert client.post("/telemetry/hardware", json=[]).status_code == 422
+    sin_zona = {**muestra, "recorded_at": "2026-11-10T10:00:00"}
+    assert client.post("/telemetry/hardware", json=sin_zona).status_code == 422
+    assert client.get("/telemetry/stations/pc-gra-03").json()["branch"] == "Tienda Grau"
+    assert client.get("/telemetry/stations/PC-GRAU-03").status_code == 404
+
+
+def test_auditor_sembrado_y_lista_ampliada(client):
+    r = client.post("/auth/login", json={"username": "auditor", "password": "Auditor2026*"})
+    assert r.status_code == 200 and r.json()["role"] == "auditor"
+    cabecera = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    dominios = {d["domain"] for d in client.get("/whitelist", headers=cabecera).json()}
+    assert {"sunat.gob.pe", "reniec.gob.pe", "essalud.gob.pe",
+            "bcp.com.pe", "gmail.com", "outlook.com", "rpp.pe"} <= dominios
+    assert "gob.pe" not in dominios
+    nuevo = client.post("/whitelist", headers=cabecera, json={"domain": "x.pe"})
+    assert nuevo.status_code == 403
+
+
+def test_umbrales_estrictos_y_p95():
+    assert latency_stats([50.0], 50.0)["avg_ok"] is False
+    assert latency_stats(list(range(1, 101)), 250)["p95_ms"] == pytest.approx(95.05)
+    muestras = [SimpleNamespace(phase="basal", cpu_pct=10),
+                SimpleNamespace(phase="operacion", cpu_pct=15)]
+    assert resource_delta(muestras, "cpu_pct", 5.0)["ok"] is False
+
+
+# --- TIP, dashboard, auditoría y exportación ---------------------------------
+
+def test_tip_sin_intentos():
+    assert kpis([])["tip_pct"] == 0.0
+
+
+def test_tip_resumen_y_auditoria(client, auth):
+    for _ in range(3):
+        insertar(client, "blocked", t_inf_ms=2.0)
+    permitido = insertar(client, "allowed", t_inf_ms=4.0)
+    insertar(client, "allowed")
+    bloqueado = insertar(client, "blocked")
+
+    def auditar(eid, estado):
+        return client.patch(f"/events/{eid}/audit", headers=auth,
+                            json={"audit_status": estado, "audit_source": "DTI"}).status_code
+
+    assert auditar(bloqueado, "confirmed_fn") == 422
+    assert auditar(permitido, "confirmed_fp") == 422
+    assert auditar(permitido, "confirmed_fn") == 200
+
+    datos = client.get("/dashboard/summary", headers=auth).json()
+    g = datos["global"]
+    assert (g["total_urls"], g["blocked_count"], g["ip_count"], g["tiw_count"]) == (6, 4, 1, 5)
+    assert g["tip_pct"] == pytest.approx(20.0)
+    assert g["avg_t_inf_ms"] == pytest.approx(2.5)
+    assert datos["by_branch"]["Oficinas LYB"]["tip_pct"] == pytest.approx(20.0)
+    assert datos["by_branch"]["Tienda Grau"]["tip_pct"] == 0.0
+    assert len(datos["recent_alerts"]) == 4
+
+    assert auditar(bloqueado, "confirmed_fp") == 200
+    g = client.get("/dashboard/summary", headers=auth).json()["global"]
+    assert g["tiw_count"] == 5 and g["confirmed_fp_count"] == 1
+    assert g["tip_pct_excluding_fp"] == pytest.approx(25.0)
+
+
+def test_dias_en_hora_de_peru_y_filtros(client, auth):
+    insertar(client, "blocked", fecha=datetime(2026, 11, 11, 3, 0))  # 10/11 22:00 en Perú
+    insertar(client, "allowed", fecha=datetime(2026, 11, 11, 15, 0))
+    serie = client.get("/dashboard/summary", headers=auth).json()["daily_series"]
+    assert [d["date"] for d in serie] == ["2026-11-10", "2026-11-11"]
+
+    def total(**filtros):
+        return client.get("/events", headers=auth, params=filtros).json()["total"]
+
+    assert total(date_from="2026-11-10", date_to="2026-11-10") == 1
+    assert total(action="allowed") == 1
+    assert total(branch="Tienda Piura") == 0
+    assert total(pc_code="PC-LYB-01", page_size=1) == 2
+
+
+def test_export_csv(client, auth):
+    insertar(client, "blocked")
+    client.put("/stations/1", headers=auth, json={
+        "pc_code": "PC-LYB-01", "branch": "Oficinas LYB", "assigned_user": "=CMD()"})
+    r = client.get("/reports/export.csv", headers=auth)
+    assert r.status_code == 200 and r.content.startswith(b"\xef\xbb\xbf")
+    filas = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
+    assert len(filas) == 1 and filas[0]["assigned_user"] == "'=CMD()"
+    assert filas[0]["created_at"].endswith("+00:00")
+
+
+def test_crud_estaciones_y_roles(client, auth):
+    nueva = {"pc_code": "pc-lyb-99", "branch": "Oficinas LYB", "assigned_user": "María Gómez"}
+    r = client.post("/stations", headers=auth, json=nueva)
+    assert r.status_code == 201 and r.json()["pc_code"] == "PC-LYB-99"
+    assert client.post("/stations", headers=auth, json=nueva).status_code == 409
+    assert client.delete(f"/stations/{r.json()['id']}", headers=auth).status_code == 204
+    insertar(client, "allowed")
+    assert client.delete("/stations/1", headers=auth).status_code == 409
+
+    with client.app.state.session_factory() as db:
+        db.add(AdminUser(username="aud", full_name="A", password_hash="x", role="auditor"))
+        db.commit()
+    auditor = {"Authorization": f"Bearer {create_token('aud', SECRETO, 5)}"}
+    assert client.get("/stations", headers=auditor).status_code == 200
+    assert client.post("/stations", headers=auditor, json=nueva).status_code == 403
+
+
+# --- CORS --------------------------------------------------------------------
+
+@pytest.mark.parametrize("origen, permitido", [
+    ("http://localhost:5173", True),
+    ("http://127.0.0.1:5173", True),
+    ("http://192.168.1.50:5173", True),
+    ("http://10.0.0.5:5173", True),
+    ("http://172.16.0.2:5173", True),
+    ("http://172.31.255.254:5173", True),
+    ("http://172.32.0.1:5173", False),
+    ("http://172.15.0.1:5173", False),
+    ("http://8.8.8.8:5173", False),
+    ("http://192.168.1.50.evil.com", False),
+    ("http://10.evil.com", False),
+])
+def test_cors_solo_red_local(client, origen, permitido):
+    r = client.get("/health", headers={"Origin": origen})
+    assert (r.headers.get("access-control-allow-origin") == origen) is permitido

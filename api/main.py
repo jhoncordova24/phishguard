@@ -1,1 +1,48 @@
-"""API REST (FastAPI) para servir las predicciones del modelo de detección de phishing."""
+"""API REST (FastAPI) de PhishGuard.
+
+Ejecutar desde la raíz del repositorio:
+    uvicorn api.main:app --host 0.0.0.0 --port 8000
+"""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from api.config import Settings
+from api.database import Base, build_engine, build_session_factory
+from api.ml_service import MLService
+from api.routers import auth, dashboard, events, predict, stations, system, telemetry, whitelist
+from api.seed import seed_database
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Primero el modelo: si el hash no coincide, la API no arranca.
+        app.state.ml = MLService(settings.model_path, settings.model_card_path)
+        settings.resolve_jwt_secret()
+        engine = build_engine(settings.db_path)
+        Base.metadata.create_all(engine)
+        app.state.settings = settings
+        app.state.session_factory = build_session_factory(engine)
+        with app.state.session_factory() as db:
+            seed_database(db, settings)
+        yield
+        engine.dispose()
+
+    app = FastAPI(title="PhishGuard API", version="1.0.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    for modulo in (system, auth, predict, telemetry, dashboard, stations, whitelist, events):
+        app.include_router(modulo.router)
+    return app
+
+
+app = create_app()

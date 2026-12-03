@@ -1,0 +1,25 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b1220; color: #e2e8f0; font: 14px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 12px; font-size: 20px; color: #fff; }
+.center { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.card { width: min(560px, 100%); background: #111a2b; border: 1px solid #26334d; border-radius: 12px; padding: 24px; }
+.popup { width: 300px; padding: 16px; }
+.danger { background: #3b0a0a; }
+.danger .card { border-color: #ef4444; text-align: center; }
+.icon { font-size: 48px; }
+.muted { color: #94a3b8; }
+.ok { color: #34d399; }
+.warn { color: #fbbf24; }
+.url { font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; max-height: 8em; overflow: auto; }
+dl { text-align: left; background: #0b1220; border-radius: 8px; padding: 12px 16px; }
+dt { color: #94a3b8; font-size: 12px; }
+dd { margin: 0 0 8px; }
+label { display: block; margin: 12px 0 4px; color: #94a3b8; }
+input { width: 100%; padding: 8px; background: #0b1220; border: 1px solid #26334d; border-radius: 6px; color: inherit; }
+button { margin-top: 16px; padding: 8px 16px; border: 0; border-radius: 6px; cursor: pointer; }
+.primary { background: #2563eb; color: #fff; }
+.counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.counters div { background: #111a2b; border-radius: 8px; padding: 8px 4px; }
+.counters strong { display: block; font-size: 20px; }
+.counters span { font-size: 11px; color: #94a3b8; }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>PhishGuard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup">
+  <h1>PhishGuard</h1>
+  <p id="health" class="muted">Comprobando conexión…</p>
+  <p id="config" class="muted"></p>
+  <div class="counters">
+    <div><strong id="analyzed">0</strong><span>Analizados</span></div>
+    <div><strong id="blocked">0</strong><span>Bloqueados</span></div>
+    <div><strong id="failed">0</strong><span>Sin veredicto</span></div>
+  </div>
+  <p id="lastError" class="warn"></p>
+  <button id="options" class="primary">Configuración</button>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Dependencias de ejecución de la API (imagen Docker). Las versiones salen de ../requirements.txt:
+#   pip install -c requirements.txt -r api/requirements.txt
+numpy
+scikit-learn
+xgboost
+joblib
+fastapi
+uvicorn[standard]
+pydantic
+sqlalchemy
+pyjwt
+passlib[bcrypt]
+bcrypt

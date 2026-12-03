@@ -1,0 +1,34 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth'
+import Layout from './components/Layout'
+import './index.css'
+import Events from './pages/Events'
+import Executive from './pages/Executive'
+import Login from './pages/Login'
+import Performance from './pages/Performance'
+import Stations from './pages/Stations'
+
+function Private() {
+  return useAuth().user ? <Layout /> : <Navigate to="/login" replace />
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<Private />}>
+            <Route index element={<Executive />} />
+            <Route path="desempeno" element={<Performance />} />
+            <Route path="estaciones" element={<Stations />} />
+            <Route path="auditoria" element={<Events />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  </StrictMode>,
+)

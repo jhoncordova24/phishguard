@@ -1,0 +1,31 @@
+# Uso: copiar .env.example como .env, completarlo y ejecutar "docker compose up -d --build".
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PHISHGUARD_ADMIN_PASSWORD: ${PHISHGUARD_ADMIN_PASSWORD:?defina PHISHGUARD_ADMIN_PASSWORD en .env}
+      PHISHGUARD_AUDITOR_PASSWORD: ${PHISHGUARD_AUDITOR_PASSWORD:?defina PHISHGUARD_AUDITOR_PASSWORD en .env}
+      # Vacío = valor por defecto (localhost + IP privadas).
+      PHISHGUARD_CORS_ORIGIN_REGEX: ${PHISHGUARD_CORS_ORIGIN_REGEX:-}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_API_URL: ${API_URL:?defina API_URL en .env}
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - api

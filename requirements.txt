@@ -18,8 +18,21 @@ jupyter==1.1.1
 
 # --- API de inferencia (api/) ---
 fastapi==0.165.0
-uvicorn==0.54.0
+uvicorn[standard]==0.54.0
 pydantic==2.14.4
+sqlalchemy==2.1.9
+pyjwt==2.15.1
+passlib[bcrypt]==1.9.5
+# passlib 1.9.5 no funciona con bcrypt 5.x
+bcrypt==4.0.1
+
+# --- Agente de monitoreo y auditoría (analysis/) ---
+# muestreo de CPU/RAM
+psutil==7.2.2
+# cliente HTTP (también lo usa el TestClient de FastAPI)
+httpx==0.28.1
+# lectura de .env
+python-dotenv==1.2.4
 
 # --- Pruebas unitarias (tests/) ---
 pytest==9.2.0

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>PhishGuard: configuración</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="center">
+  <main class="card">
+    <h1>Configuración de PhishGuard</h1>
+    <form id="form">
+      <label for="apiUrl">URL del microservicio en la red local</label>
+      <input id="apiUrl" type="url" placeholder="http://192.168.1.50:8000" required>
+      <label for="pcCode">Código de estación</label>
+      <select id="pcCode" required>
+        <option value="">Seleccione la estación…</option>
+        <optgroup label="Oficinas LYB">
+          <option>PC-LYB-01</option>
+          <option>PC-LYB-02</option>
+          <option>PC-LYB-03</option>
+          <option>PC-LYB-04</option>
+          <option>PC-LYB-05</option>
+          <option>PC-LYB-06</option>
+          <option>PC-LYB-07</option>
+          <option>PC-LYB-08</option>
+          <option>PC-LYB-09</option>
+          <option>PC-LYB-10</option>
+          <option>PC-LYB-11</option>
+          <option>PC-LYB-12</option>
+          <option>PC-LYB-13</option>
+        </optgroup>
+        <optgroup label="Tienda Piura">
+          <option>PC-PIU-01</option>
+          <option>PC-PIU-02</option>
+          <option>PC-PIU-03</option>
+          <option>PC-PIU-04</option>
+          <option>PC-PIU-05</option>
+        </optgroup>
+        <optgroup label="Tienda Grau">
+          <option>PC-GRA-01</option>
+          <option>PC-GRA-02</option>
+          <option>PC-GRA-03</option>
+        </optgroup>
+      </select>
+      <button class="primary">Guardar y probar</button>
+    </form>
+    <p id="health" class="muted"></p>
+    <p id="message" role="status"></p>
+  </main>
+  <script src="common.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

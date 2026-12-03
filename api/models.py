@@ -1,0 +1,104 @@
+"""Tablas de la base de datos. Las fechas se guardan en UTC (sin zona horaria)."""
+
+from datetime import datetime, timezone
+
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from api.database import Base
+
+ROLES = ("admin_dti", "auditor")
+BRANCHES = ("Oficinas LYB", "Tienda Piura", "Tienda Grau")
+ACTIONS = ("allowed", "blocked", "whitelisted")
+AUDIT_STATUSES = ("pending", "verified_ok", "confirmed_fn", "confirmed_fp")
+SOURCE_TYPES = ("endpoint", "server")
+PHASES = ("basal", "operacion")
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _en(columna: str, valores: tuple) -> CheckConstraint:
+    lista = ", ".join(f"'{v}'" for v in valores)
+    return CheckConstraint(f"{columna} IN ({lista})", name=f"ck_{columna}")
+
+
+class AdminUser(Base):
+    __tablename__ = "admin_users"
+    __table_args__ = (_en("role", ROLES),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+    full_name: Mapped[str] = mapped_column(String(128))
+    password_hash: Mapped[str] = mapped_column(String(128))
+    role: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Station(Base):
+    __tablename__ = "stations"
+    __table_args__ = (_en("branch", BRANCHES),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pc_code: Mapped[str] = mapped_column(String(32), unique=True)
+    assigned_user: Mapped[str] = mapped_column(String(128), default="Sin asignar")
+    branch: Mapped[str] = mapped_column(String(32), index=True)
+    area: Mapped[str] = mapped_column(String(64), default="Por definir")
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    hostname: Mapped[str | None] = mapped_column(String(128))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_seen_at: Mapped[datetime | None]
+
+
+class WhitelistDomain(Base):
+    __tablename__ = "whitelist_domains"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    domain: Mapped[str] = mapped_column(String(253), unique=True)
+    description: Mapped[str] = mapped_column(String(256), default="")
+    added_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class NavigationEvent(Base):
+    __tablename__ = "navigation_events"
+    __table_args__ = (
+        _en("action_taken", ACTIONS),
+        _en("audit_status", AUDIT_STATUSES),
+        CheckConstraint("prediction IN (0, 1)", name="ck_prediction"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    station_id: Mapped[int] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), index=True)
+    url: Mapped[str] = mapped_column(String)
+    domain: Mapped[str] = mapped_column(String(253), index=True)
+    prediction: Mapped[int] = mapped_column(Integer)
+    probability: Mapped[float | None] = mapped_column(Float)  # NULL si decidió la lista blanca
+    action_taken: Mapped[str] = mapped_column(String(16), index=True)
+    model_version: Mapped[str] = mapped_column(String(64))
+    t_ext_ms: Mapped[float | None] = mapped_column(Float)
+    t_com_ms: Mapped[float | None] = mapped_column(Float)
+    t_inf_ms: Mapped[float | None] = mapped_column(Float)  # NULL si no se ejecutó el modelo
+    t_act_ms: Mapped[float | None] = mapped_column(Float)
+    t_total_ms: Mapped[float | None] = mapped_column(Float)
+    audit_status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    audit_source: Mapped[str | None] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+    station: Mapped[Station] = relationship(lazy="joined")
+
+
+class HardwareMetric(Base):
+    __tablename__ = "hardware_metrics"
+    __table_args__ = (_en("source_type", SOURCE_TYPES), _en("phase", PHASES))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    station_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), index=True)  # NULL = servidor
+    source_type: Mapped[str] = mapped_column(String(16))
+    phase: Mapped[str] = mapped_column(String(16))
+    cpu_pct: Mapped[float] = mapped_column(Float)
+    ram_mb: Mapped[float] = mapped_column(Float)
+    recorded_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)

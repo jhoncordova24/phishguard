@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>PhishGuard: página bloqueada</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="center danger">
+  <main class="card" role="alert">
+    <div class="icon" aria-hidden="true">⚠️</div>
+    <h1>Página bloqueada por seguridad</h1>
+    <p>PhishGuard detectó un posible intento de <strong>phishing</strong>. No ingreses contraseñas ni datos bancarios.</p>
+    <dl>
+      <dt>URL bloqueada</dt><dd id="url" class="url"></dd>
+      <dt>Dominio</dt><dd id="domain"></dd>
+      <dt>Probabilidad de amenaza</dt><dd id="probability"></dd>
+      <dt>Estación</dt><dd id="pc"></dd>
+    </dl>
+    <button id="back" class="primary">Volver atrás de forma segura</button>
+    <p class="muted">Si crees que es un error, avisa al área de TI.</p>
+  </main>
+  <script src="blocked.js"></script>
+</body>
+</html>

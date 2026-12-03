@@ -1,0 +1,133 @@
+import { Lock, Pencil } from 'lucide-react'
+import { useCallback, useState, type FormEvent } from 'react'
+import { api } from '../api'
+import { useAuth } from '../auth'
+import { ErrorBox, Loading, Modal, PageTitle } from '../components/ui'
+import { dateTime } from '../format'
+import { useApi } from '../hooks'
+import { BRANCHES, type Branch, type Station, type StationIn } from '../types'
+
+// last_seen_at solo se actualiza cuando la estación envía una URL a /predict.
+const ONLINE_MS = 5 * 60_000
+
+function status(s: Station): [string, string] {
+  if (!s.is_active) return ['Desactivada', 'bg-slate-600']
+  if (!s.last_seen_at) return ['Sin conexión aún', 'bg-slate-500']
+  return Date.now() - Date.parse(s.last_seen_at) <= ONLINE_MS ? ['En línea', 'bg-emerald-400'] : ['Sin actividad', 'bg-amber-400']
+}
+
+function EditForm({ station, onClose, onSaved }: { station: Station; onClose: () => void; onSaved: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const text = (name: string) => String(f.get(name) ?? '').trim()
+    // PUT reemplaza el registro completo: se envían todos los campos de StationIn.
+    const body: StationIn = {
+      pc_code: text('pc_code'),
+      assigned_user: text('assigned_user') || 'Sin asignar',
+      area: text('area') || 'Por definir',
+      branch: text('branch') as Branch,
+      ip_address: text('ip_address') || null,
+      hostname: text('hostname') || null,
+      is_active: f.get('is_active') === 'on',
+    }
+    setBusy(true)
+    try {
+      await api(`/stations/${station.id}`, 'PUT', body)
+      onSaved()
+      onClose()
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  const field = (name: keyof StationIn, label: string, max: number, extra: object = {}) => (
+    <label className="block text-sm text-slate-300">
+      {label}
+      <input name={name} className="input mt-1 w-full" maxLength={max} defaultValue={String(station[name] ?? '')} {...extra} />
+    </label>
+  )
+
+  return (
+    <Modal title={`Editar ${station.pc_code}`} onClose={onClose}>
+      <ErrorBox message={error} />
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">{field('assigned_user', 'Nombre del trabajador', 128)}</div>
+        {field('area', 'Área', 64)}
+        <label className="block text-sm text-slate-300">
+          Sede
+          <select name="branch" className="input mt-1 w-full" defaultValue={station.branch}>
+            {BRANCHES.map((b) => <option key={b}>{b}</option>)}
+          </select>
+        </label>
+        {field('pc_code', 'Código PC', 32, { required: true, pattern: '[A-Za-z0-9_\\-]{1,32}' })}
+        {field('ip_address', 'Dirección IP', 45)}
+        {field('hostname', 'Nombre de equipo (hostname)', 128)}
+        <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-300">
+          <input type="checkbox" name="is_active" defaultChecked={station.is_active} /> Estación activa
+        </label>
+        {/* La extensión se identifica por pc_code. */}
+        <p className="text-xs text-amber-300 sm:col-span-2">Si cambia el Código PC, actualice también la extensión instalada en ese equipo.</p>
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy}>Guardar cambios</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export default function Stations() {
+  const { isAdmin } = useAuth()
+  const { data, error, reload } = useApi<Station[]>('/stations', 15_000)
+  const [branch, setBranch] = useState('')
+  const [editing, setEditing] = useState<Station | null>(null)
+  const close = useCallback(() => setEditing(null), [])
+  const rows = data?.filter((s) => !branch || s.branch === branch) ?? []
+  const online = rows.filter((s) => status(s)[0] === 'En línea').length
+
+  return (
+    <>
+      <PageTitle title="Estaciones y Usuarios" subtitle={`${rows.length} estaciones · ${online} en línea (actividad en los últimos 5 min)`}>
+        {!isAdmin && <span className="flex items-center gap-1 text-xs text-amber-300"><Lock size={14} /> Solo lectura (auditor)</span>}
+        <select className="input" aria-label="Filtrar por sede" value={branch} onChange={(e) => setBranch(e.target.value)}>
+          <option value="">Todas las sedes</option>
+          {BRANCHES.map((b) => <option key={b}>{b}</option>)}
+        </select>
+      </PageTitle>
+      <ErrorBox message={error} />
+      {!data ? !error && <Loading /> : (
+        <section className="card overflow-x-auto">
+          <table className="w-full">
+            <thead><tr>{['Estado', 'Código PC', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+            <tbody>
+              {rows.map((s) => {
+                const [label, dot] = status(s)
+                return (
+                  <tr key={s.id} className="hover:bg-white/5">
+                    <td className="td whitespace-nowrap"><span className={`mr-2 inline-block size-2 rounded-full ${dot}`} />{label}</td>
+                    <td className="td font-mono whitespace-nowrap">{s.pc_code}</td>
+                    <td className="td">{s.assigned_user}</td>
+                    <td className="td">{s.area}</td>
+                    <td className="td">{s.branch}</td>
+                    <td className="td font-mono">{s.ip_address ?? '—'}</td>
+                    <td className="td">{s.hostname ?? '—'}</td>
+                    <td className="td whitespace-nowrap">{dateTime(s.last_seen_at)}</td>
+                    <td className="td">
+                      {isAdmin && <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {editing && <EditForm station={editing} onClose={close} onSaved={reload} />}
+    </>
+  )
+}

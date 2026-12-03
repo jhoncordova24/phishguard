@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "PhishGuard",
+  "version": "1.0.0",
+  "description": "Analiza cada página antes de cargarla y bloquea los enlaces de phishing.",
+  "minimum_chrome_version": "111",
+  "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "storage", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "PhishGuard", "default_popup": "popup.html" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "incognito": "split",
+  "web_accessible_resources": [
+    { "resources": ["intercept.html", "blocked.html"], "matches": ["<all_urls>"] }
+  ]
+}

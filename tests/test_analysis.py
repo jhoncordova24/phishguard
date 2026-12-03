@@ -1,0 +1,61 @@
+"""Pruebas de los scripts de analysis/."""
+
+import sys
+from pathlib import Path
+
+import httpx
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
+
+import monitor_agent
+import retrospective_audit as audit
+import statistical_tests as st
+
+
+def test_auditoria_clasifica_por_url_exacta():
+    lista = {audit.normalize("HTTP://Malo.test/login#x")}
+    assert audit.classify("http://malo.test/login", lista, None) == ("confirmed_fn", "PhishTank")
+    estado, fuente = audit.classify("http://malo.test/otra", lista, set())
+    assert estado == "verified_ok" and "Safe Browsing" in fuente and "PhishTank" in fuente
+
+
+def test_safe_browsing_en_lotes_sin_clave_en_la_url():
+    pedidos = []
+
+    def responder(peticion):
+        pedidos.append(peticion)
+        return httpx.Response(200, json={"matches": [{"threat": {"url": "http://u0"}}]}
+                              if len(pedidos) == 1 else {})
+
+    with httpx.Client(transport=httpx.MockTransport(responder)) as c:
+        assert audit.check_safe_browsing([f"http://u{i}" for i in range(501)], "K", c) == {"http://u0"}
+    assert len(pedidos) == 2 and "K" not in str(pedidos[0].url)
+
+
+def test_prueba_pareada_elige_segun_normalidad():
+    antes = np.array([20, 22, 25, 19, 30, 28, 24, 26.0])
+    r = st.paired_test(antes, antes - np.array([9, 10, 11, 10.5, 9.5, 10.2, 9.8, 10.1]))
+    assert r["test"] == "t de Student pareada" and r["p"] < 0.05
+    r = st.paired_test(antes, antes - np.array([1, 1.1, 1.2, 1, 1.1, 1.2, 1, 40]))
+    assert r["test"].endswith("Wilcoxon") and r["effect"] == 1
+    assert st.paired_test(antes, antes)["test"] is None
+    with pytest.raises(ValueError):
+        st.paired_test([1, 2], [0, 0])
+
+
+def test_postest_usa_la_definicion_de_la_api(tmp_path):
+    ruta = tmp_path / "o2.csv"
+    ruta.write_text("pc_code,action_taken,audit_status\n"
+                    "PC-A,blocked,pending\nPC-A,allowed,confirmed_fn\nPC-A,allowed,pending\n",
+                    encoding="utf-8-sig")
+    tabla, pendientes = st.load_postest(ruta, "pc_code")
+    assert tabla.loc["PC-A"].tolist() == [1, 2, 50.0] and pendientes == 1
+
+
+def test_agente_no_registra_ceros_sin_procesos():
+    assert monitor_agent.Sampler(lambda: []).sample() is None
+    import psutil
+    cpu, ram = monitor_agent.Sampler(lambda: [psutil.Process()]).sample()
+    assert 0 <= cpu <= 100 and ram > 0

@@ -1,0 +1,14 @@
+.git
+.env
+**/.env
+.venv
+**/__pycache__
+.pytest_cache
+data
+dashboard
+extension
+analysis
+tests
+ml/data
+ml/archive
+ml/_quick_run
