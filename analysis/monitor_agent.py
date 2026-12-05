@@ -44,6 +44,10 @@ def browser_processes() -> list[psutil.Process]:
     return found
 
 
+def browser_open() -> bool:
+    return any((p.info["name"] or "").lower() in BROWSERS for p in psutil.process_iter(["name"]))
+
+
 def server_processes() -> list[psutil.Process]:
     """Procesos de uvicorn que sirven api.main, con sus hijos (--workers / --reload)."""
     found = {}
@@ -165,6 +169,8 @@ def run(args) -> None:
                           + ("Inicie las consultas desde las estaciones. ***" if server
                              else "ACTIVE ahora la extensión PhishGuard. ***"))
                 values = sampler.sample()
+                if values is None and not server and browser_open():
+                    values = (0.0, 0.0)  # navegador abierto sin procesos de extensión
                 if values is None:
                     # No se registra un cero: falsearía el promedio y el delta.
                     if missing % 10 == 0:
