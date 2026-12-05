@@ -31,7 +31,17 @@ CSV_FIELDS = ["recorded_at", "source_type", "pc_code", "phase", "cpu_pct", "ram_
 
 
 def browser_processes() -> list[psutil.Process]:
-    return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() in BROWSERS]
+    """Solo los procesos de Chrome/Edge lanzados con --extension-process (sin las pestañas)."""
+    found = []
+    # Sin cpu_percent en los atributos: reiniciaría el contador que Sampler lee después.
+    for p in psutil.process_iter(["name", "cmdline"]):
+        try:
+            if (p.info["name"] or "").lower() in BROWSERS \
+                    and "--extension-process" in (p.info["cmdline"] or []):
+                found.append(p)
+        except (psutil.AccessDenied, psutil.NoSuchProcess):
+            continue
+    return found
 
 
 def server_processes() -> list[psutil.Process]:
