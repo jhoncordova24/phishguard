@@ -1,4 +1,3 @@
-import { AlertOctagon, Globe, Percent, ShieldCheck, Timer, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { query } from '../api'
@@ -8,12 +7,12 @@ import { ACTION_LABEL, COLORS, num } from '../format'
 import { useApi } from '../hooks'
 import { BRANCHES, type Summary } from '../types'
 
-function Kpi({ label, value, detail, Icon }: { label: string; value: string; detail: string; Icon: LucideIcon }) {
+function Kpi({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="card">
-      <div className="flex items-center justify-between text-xs text-slate-400">{label} <Icon size={16} /></div>
-      <div className="mt-2 text-2xl font-semibold text-white">{value}</div>
-      <div className="mt-1 text-xs text-slate-400">{detail}</div>
+    <div className="bg-surface p-5">
+      <div className="text-sm text-muted">{label}</div>
+      <div className="mt-2 font-display text-3xl font-semibold tracking-tight">{value}</div>
+      <div className="mt-1 text-xs text-muted">{detail}</div>
     </div>
   )
 }
@@ -51,22 +50,22 @@ export default function Executive() {
 
   return (
     <>
-      <PageTitle title="Dashboard Ejecutivo" subtitle="Indicadores del OE3 y monitoreo en vivo (actualiza cada 15 s)">
+      <PageTitle title="Resumen" subtitle="Actividad de las estaciones. Se actualiza cada 15 segundos.">
         <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
       </PageTitle>
       <ErrorBox message={error} />
       {!g ? !error && <Loading /> : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Kpi label="URLs analizadas" value={num(g.total_urls)} detail={`${num(g.pending_audit_count)} pendientes de auditoría`} Icon={Globe} />
-            <Kpi label="Amenazas (TIW − IP)" value={num(g.blocked_count)} detail={`Bloqueadas · TIW = ${num(g.tiw_count)}`} Icon={ShieldCheck} />
-            <Kpi label="Incidentes consumados (IP)" value={num(g.ip_count)} detail="Falsos negativos confirmados" Icon={AlertOctagon} />
-            <Kpi label="Tasa de incidentes (TIP)" value={`${num(g.tip_pct, 2)} %`}
-              detail={`Excluyendo ${num(g.confirmed_fp_count)} FP: ${num(g.tip_pct_excluding_fp, 2)} %`} Icon={Percent} />
-            <Kpi label="Latencia promedio T_inf" value={`${num(g.avg_t_inf_ms, 2)} ms`} detail={`T_total: ${num(g.avg_t_total_ms, 2)} ms`} Icon={Timer} />
+          <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child]:col-span-2">
+            <Kpi label="Enlaces analizados" value={num(g.total_urls)} detail={`${num(g.pending_audit_count)} pendientes de auditoría`} />
+            <Kpi label="Amenazas bloqueadas" value={num(g.blocked_count)} detail={`De ${num(g.tiw_count)} intentos (TIW)`} />
+            <Kpi label="Incidentes consumados" value={num(g.ip_count)} detail="Falsos negativos confirmados (IP)" />
+            <Kpi label="Tasa de incidentes" value={`${num(g.tip_pct, 2)} %`}
+              detail={`Sin ${num(g.confirmed_fp_count)} falsos positivos: ${num(g.tip_pct_excluding_fp, 2)} %`} />
+            <Kpi label="Tiempo de análisis" value={`${num(g.avg_t_inf_ms, 2)} ms`} detail={`Total en el navegador: ${num(g.avg_t_total_ms, 2)} ms`} />
           </div>
 
-          <ChartCard title="Evolución diaria" note="URLs no bloqueadas (permitidas y lista blanca) frente a intentos de phishing bloqueados" empty={noData}>
+          <ChartCard title="Evolución diaria" note="Enlaces permitidos (incluye lista blanca) frente a intentos de phishing bloqueados" empty={noData}>
             <AreaChart data={daily} margin={{ left: -10, right: 10 }}>
               <CartesianGrid stroke={COLORS.grid} vertical={false} />
               <XAxis dataKey="date" {...axisProps} />
@@ -97,7 +96,7 @@ export default function Executive() {
                 <Tooltip {...tooltipProps} />
                 <Bar dataKey="count" name="URLs" radius={[0, 4, 4, 0]} maxBarSize={32}>
                   {actions.map((a) => <Cell key={a.key} fill={COLORS[a.key]} />)}
-                  <LabelList dataKey="label" position="right" fill="#cbd5e1" fontSize={12} />
+                  <LabelList dataKey="label" position="right" fill="var(--ink)" fontSize={12} />
                 </Bar>
               </BarChart>
             </ChartCard>
@@ -105,7 +104,7 @@ export default function Executive() {
 
           {daily.length > 0 && (
             <details className="card text-sm">
-              <summary className="cursor-pointer text-slate-300">Ver tabla de la evolución diaria</summary>
+              <summary className="cursor-pointer text-ink">Ver tabla de la evolución diaria</summary>
               <table className="mt-2 w-full max-w-md">
                 <thead><tr><th className="th">Fecha</th><th className="th">No bloqueadas</th><th className="th">Bloqueadas</th></tr></thead>
                 <tbody>{daily.map((d) => <tr key={d.date}><td className="td">{d.date}</td><td className="td">{d.legit}</td><td className="td">{d.blocked}</td></tr>)}</tbody>

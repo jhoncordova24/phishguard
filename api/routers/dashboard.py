@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from api import config
 from api.deps import apply_range, current_user, date_range, get_db
 from api.metrics import kpis, latency_stats, resource_delta
-from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station
+from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station, estacion_operativa
 from api.schemas import EventOut
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"], dependencies=[Depends(current_user)])
@@ -54,8 +54,11 @@ def oe2_performance(rango=Depends(date_range), db: Session = Depends(get_db)):
     eventos = _eventos(db, rango)
     muestras = list(db.scalars(
         apply_range(select(HardwareMetric), HardwareMetric.recorded_at, rango)))
-    estaciones = db.scalars(select(Station).order_by(Station.pc_code))
+    # Solo máquinas que alguna vez se conectaron; no depende del rango de fechas.
+    estaciones = list(db.scalars(
+        select(Station).where(estacion_operativa()).order_by(Station.pc_code)))
     return {
+        "total_stations": len(estaciones),
         "global_latency": _latencias(eventos),
         "stations": [{
             "pc_code": s.pc_code, "assigned_user": s.assigned_user, "branch": s.branch,

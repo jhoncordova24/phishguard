@@ -292,7 +292,7 @@ Hay un respaldo CSV de cada corrida en `data/monitor/` de la máquina medida. C�
 
 ### 3.5 Verificar los umbrales en el panel
 
-Pestaña **Desempeño** (título *Desempeño Técnico y Recursos*, indicadores del OE2). Filtre por las
+Sección **Rendimiento** (indicadores del OE2). Filtre por las
 fechas de la medición.
 
 | Indicador | Umbral (estrictamente menor) | Dónde verlo |
@@ -318,7 +318,7 @@ tienen T_inf.
   5 minutos. En el icono de la extensión, un `!` significa que alguna página pasó sin análisis.
 - Anote la fecha de inicio y de fin.
 - Falsos positivos (página legítima bloqueada): en **Auditoría → Registro de eventos** marque **FP**
-  y, tras verificar el dominio, agréguelo a la **Lista Blanca**.
+  y, tras verificar el dominio, agréguelo a la **Lista blanca**.
 
 ### 4.2 Auditoría retrospectiva
 
@@ -349,7 +349,7 @@ Definiciones: **IP** = falsos negativos confirmados; **TIW** = bloqueos + IP;
 ### 4.3 Exportar el CSV (O2)
 
 Panel → **Auditoría → Registro de eventos** → filtre **Desde / Hasta** con el periodo del postest
-(sin otros filtros) → **Exportar CSV para Tesis / SPSS**. Se descarga `phishguard_eventos.csv`.
+(sin otros filtros) → **Exportar CSV**. Se descarga `phishguard_eventos.csv`.
 **Excluya del rango** los días de ensayo y de medición con pruebas de bloqueo. No lo abra y vuelva a
 guardar en Excel antes del análisis. Contiene URL visitadas: trátelo como información confidencial.
 
@@ -429,7 +429,7 @@ Los contadores del icono se comparten entre ventanas normales y privadas.
 
 Es una **limitación conocida del modelo**: URL legítimas con `https://` y rutas profundas pueden
 clasificarse como phishing (ver 6.2). Verifique el sitio y agregue su dominio en **Auditoría →
-Lista Blanca**. Antes del Día 1, cargue ahí los sitios que el centro de trabajo usa a diario. No
+Lista blanca**. Antes del Día 1, cargue ahí los sitios que el centro de trabajo usa a diario. No
 agregue dominios donde cualquiera puede publicar.
 
 ### 5.5 Reiniciar la base de datos (borra todo)

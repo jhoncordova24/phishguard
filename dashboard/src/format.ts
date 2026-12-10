@@ -20,8 +20,8 @@ export const AUDIT_LABEL: Record<AuditStatus, string> = {
   pending: 'Pendiente', verified_ok: 'Verificado OK',
   confirmed_fn: 'Falso negativo', confirmed_fp: 'Falso positivo',
 }
-// Colores categóricos validados (dataviz) sobre la superficie #111a2b.
+// Variables CSS (index.css) para que los gráficos sigan el tema claro u oscuro.
 export const COLORS = {
-  allowed: '#338ced', blocked: '#e76624', whitelisted: '#00a888', incident: '#9887ef',
-  muted: '#9c9c9c', grid: '#26334a', threshold: '#dc3c3d',
+  allowed: 'var(--s1)', blocked: 'var(--s2)', whitelisted: 'var(--s3)', incident: 'var(--s4)',
+  muted: 'var(--muted)', grid: 'var(--line)', threshold: 'var(--limit)',
 }

@@ -1,13 +1,49 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; }
-body { @apply bg-[#0a0f1a] text-slate-200 antialiased; }
+/* Los colores son variables: el tema cambia con data-theme en <html> (ver theme.ts). */
+:root {
+  color-scheme: light;
+  --canvas: #f4f5f3; --surface: #ffffff; --subtle: #eef0ed; --line: #dfe2dd;
+  --ink: #15181c; --muted: #5c646d;
+  --accent: #1d4ed8; --accent-hover: #1a43bd; --on-accent: #ffffff;
+  --good: #0a7355; --warn: #8f5b00; --bad: #b4232c;
+  /* Series de gráficos, validadas (dataviz) sobre la superficie de cada tema. */
+  --s1: #2a78d6; --s2: #d65a1f; --s3: #0b8f76; --s4: #7a63d1; --limit: #c4262e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0f1215; --surface: #171b21; --subtle: #1f252d; --line: #2a313a;
+  --ink: #e9ecef; --muted: #97a1ac;
+  --accent: #7ea6ff; --accent-hover: #98b9ff; --on-accent: #0b1222;
+  --good: #4fc8a0; --warn: #e5b158; --bad: #ff8a8f;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9887ef; --limit: #ef5a5f;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas); --color-surface: var(--surface); --color-subtle: var(--subtle);
+  --color-line: var(--line); --color-ink: var(--ink); --color-muted: var(--muted);
+  --color-accent: var(--accent); --color-accent-hover: var(--accent-hover); --color-on-accent: var(--on-accent);
+  --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad);
+  --color-s1: var(--s1); --color-s2: var(--s2); --color-s3: var(--s3);
+}
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "Schibsted Grotesk Variable", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body { @apply bg-canvas text-ink font-sans antialiased; }
+  h1, h2 { @apply font-display tracking-tight; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
 
 @layer components {
-  .card { @apply rounded-xl border border-white/10 bg-[#111a2b] p-4; }
-  .input { @apply rounded-lg border border-white/15 bg-[#0a0f1a] px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500 disabled:opacity-50; }
-  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm font-medium hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply border-sky-600 bg-sky-600 text-white hover:bg-sky-500; }
-  .th { @apply px-3 py-2 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase; }
-  .td { @apply border-t border-white/5 px-3 py-2 text-sm; }
+  .card { @apply rounded-lg border border-line bg-surface p-5; }
+  .input { @apply rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50; }
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply border-accent bg-accent text-on-accent hover:bg-accent-hover; }
+  .th { @apply border-b border-line px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted; }
+  .td { @apply border-b border-line px-3 py-2.5 text-sm; }
+  tbody tr:last-child > .td { @apply border-b-0; }
 }

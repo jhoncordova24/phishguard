@@ -11,7 +11,7 @@ import Whitelist from './Whitelist'
 const EMPTY = { date_from: '', date_to: '', branch: '', pc_code: '', action: '', audit_status: '' }
 const PAGE_SIZE = 25
 
-const ACTION_TONE = { allowed: 'text-sky-300', blocked: 'text-orange-300', whitelisted: 'text-teal-300' }
+const ACTION_TONE = { allowed: 'text-s1', blocked: 'text-s2', whitelisted: 'text-s3' }
 
 // Mismas reglas que PATCH /events/{id}/audit: FP solo si se bloqueó; FN solo si se cargó.
 const options = (e: EventOut): AuditStatus[] =>
@@ -77,29 +77,29 @@ function EventsTable() {
         <button className="btn" onClick={() => set(EMPTY)}>Limpiar</button>
         <button className="btn btn-primary ml-auto" disabled={busy}
           onClick={() => run(() => download(`/reports/export.csv${query(filters)}`, 'phishguard_eventos.csv'))}>
-          <Download size={16} /> Exportar CSV para Tesis / SPSS
+          <Download size={16} /> Exportar CSV
         </button>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="input w-full max-w-md" aria-label="Fuente de verificación" maxLength={256} value={source}
           onChange={(e) => setSource(e.target.value)} placeholder="Fuente de verificación para las próximas marcas (ej. VirusTotal)" />
-        <span className="text-xs text-slate-400">El CSV usa los filtros activos e incluye todas las páginas.</span>
+        <span className="text-xs text-muted">El CSV usa los filtros activos e incluye todas las páginas.</span>
       </div>
 
       <ErrorBox message={actionError || error} />
-      {notice && <p role="status" className="mb-3 text-sm text-emerald-300">{notice}</p>}
+      {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
           <table className="w-full">
             <thead><tr>{['Fecha (Perú)', 'Estación / usuario', 'URL', 'Acción', 'Prob.', 'T_inf / T_total (ms)', 'Auditoría', 'Marcar resultado'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {data.items.map((e) => (
-                <tr key={e.id} className="hover:bg-white/5">
+                <tr key={e.id} className="hover:bg-subtle">
                   <td className="td whitespace-nowrap">{dateTime(e.created_at)}</td>
                   <td className="td whitespace-nowrap">
                     <div className="font-mono">{e.pc_code}</div>
-                    <div className="text-xs text-slate-400">{e.assigned_user} · {e.branch}</div>
+                    <div className="text-xs text-muted">{e.assigned_user} · {e.branch}</div>
                   </td>
                   {/* Texto plano a propósito: nunca enlazar una URL potencialmente maliciosa. */}
                   <td className="td"><div className="w-64 truncate font-mono text-xs" title={e.url}>{e.url}</div></td>
@@ -108,7 +108,7 @@ function EventsTable() {
                   <td className="td whitespace-nowrap">{num(e.t_inf_ms, 2)} / {num(e.t_total_ms, 1)}</td>
                   <td className="td whitespace-nowrap">
                     {AUDIT_LABEL[e.audit_status]}
-                    {e.audit_source && <div className="max-w-40 truncate text-xs text-slate-400" title={e.audit_source}>{e.audit_source}</div>}
+                    {e.audit_source && <div className="max-w-40 truncate text-xs text-muted" title={e.audit_source}>{e.audit_source}</div>}
                   </td>
                   <td className="td">
                     <div className="flex gap-1">
@@ -126,10 +126,10 @@ function EventsTable() {
                   </td>
                 </tr>
               ))}
-              {!data.items.length && <tr><td className="td py-8 text-center text-slate-400" colSpan={8}>No hay eventos con esos filtros.</td></tr>}
+              {!data.items.length && <tr><td className="td py-8 text-center text-muted" colSpan={8}>No hay eventos con esos filtros.</td></tr>}
             </tbody>
           </table>
-          <div className="mt-3 flex items-center justify-between text-sm text-slate-400">
+          <div className="mt-3 flex items-center justify-between text-sm text-muted">
             <span>{num(data.total)} eventos</span>
             <div className="flex items-center gap-2">
               <button className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
@@ -148,8 +148,8 @@ export default function Events() {
   const [tab, setTab] = useState<'events' | 'whitelist'>('events')
   return (
     <>
-      <PageTitle title="Eventos, Auditoría y Reportes" subtitle="Auditoría retrospectiva y lista blanca institucional">
-        {([['events', 'Registro de eventos'], ['whitelist', 'Lista Blanca']] as const).map(([id, label]) => (
+      <PageTitle title="Auditoría" subtitle="Revisión de eventos, reportes y lista blanca.">
+        {([['events', 'Registro de eventos'], ['whitelist', 'Lista blanca']] as const).map(([id, label]) => (
           <button key={id} className={`btn ${tab === id ? 'btn-primary' : ''}`} onClick={() => setTab(id)}>{label}</button>
         ))}
       </PageTitle>

@@ -10,9 +10,9 @@ const TOAST_MS = 8000
 function AlertBody({ e }: { e: EventOut }) {
   return (
     <div className="min-w-0 text-sm">
-      <div className="truncate font-mono text-white" title={e.domain}>{e.domain}</div>
-      <div className="text-slate-300">{e.assigned_user} · {e.pc_code} · {e.branch}</div>
-      <div className="text-xs text-slate-400">Probabilidad {pct(e.probability)} · {dateTime(e.created_at)}</div>
+      <div className="truncate font-mono text-ink" title={e.domain}>{e.domain}</div>
+      <div className="text-ink">{e.assigned_user} · {e.pc_code} · {e.branch}</div>
+      <div className="text-xs text-muted">Probabilidad {pct(e.probability)} · {dateTime(e.created_at)}</div>
     </div>
   )
 }
@@ -46,27 +46,27 @@ export default function Notifications() {
 
   return (
     <>
-      {error && <span className="flex items-center gap-1 text-xs text-amber-300" title={error}><WifiOff size={14} /> Sin conexión</span>}
+      {error && <span className="flex items-center gap-1 text-xs text-warn" title={error}><WifiOff size={14} /> Sin conexión</span>}
       <button className="btn relative !p-2" onClick={toggle} aria-label={`Alertas, ${unread} sin leer`}>
         <Bell size={18} />
         {unread > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-red-600 px-1 text-xs font-bold text-white">
+          <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-[#c4262e] px-1 text-xs font-bold text-[#fff]">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <aside className="fixed top-14 right-0 bottom-0 z-30 w-full max-w-sm overflow-y-auto border-l border-white/10 bg-[#0d1524] p-4 shadow-2xl">
+        <aside className="fixed top-14 right-0 bottom-0 z-30 w-full max-w-sm overflow-y-auto border-l border-line bg-surface p-4 shadow-2xl">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold text-white">Alertas Recientes de Bloqueo</h2>
+            <h2 className="font-semibold text-ink">Bloqueos recientes</h2>
             <button className="btn !p-1" onClick={() => setOpen(false)} aria-label="Cerrar panel"><X size={16} /></button>
           </div>
-          {data?.items.length === 0 && <p className="text-sm text-slate-400">Sin bloqueos registrados.</p>}
+          {data?.items.length === 0 && <p className="text-sm text-muted">Sin bloqueos registrados.</p>}
           <ul className="space-y-2">
             {data?.items.map((e) => (
-              <li key={e.id} className="flex gap-3 rounded-lg border border-white/10 bg-[#111a2b] p-3">
-                <ShieldAlert size={18} className="mt-0.5 shrink-0 text-orange-400" />
+              <li key={e.id} className="flex gap-3 rounded-lg border border-line bg-surface p-3">
+                <ShieldAlert size={18} className="mt-0.5 shrink-0 text-s2" />
                 <AlertBody e={e} />
               </li>
             ))}
@@ -76,13 +76,13 @@ export default function Notifications() {
 
       <div aria-live="polite" className="fixed right-4 bottom-4 z-50 w-80 space-y-2">
         {toasts.map((e) => (
-          <div key={e.id} className="flex gap-3 rounded-lg border border-orange-500/60 bg-[#1b1a22] p-3 shadow-2xl">
-            <ShieldAlert size={20} className="shrink-0 text-orange-400" />
+          <div key={e.id} className="flex gap-3 rounded-lg border border-s2/60 bg-surface p-3 shadow-2xl">
+            <ShieldAlert size={20} className="shrink-0 text-s2" />
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-orange-300 uppercase">Phishing bloqueado</div>
+              <div className="text-xs font-semibold text-s2">Phishing bloqueado</div>
               <AlertBody e={e} />
             </div>
-            <button className="cursor-pointer self-start text-slate-400" aria-label="Descartar"
+            <button className="cursor-pointer self-start text-muted" aria-label="Descartar"
               onClick={() => setToasts((t) => t.filter((x) => x.id !== e.id))}><X size={14} /></button>
           </div>
         ))}

@@ -1,13 +1,16 @@
-import { Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
+import photo from '../assets/login.jpg'
 import { useAuth } from '../auth'
+import { Logo, ThemeToggle } from '../components/Brand'
 import { ErrorBox } from '../components/ui'
 
 export default function Login() {
   const { user, login } = useAuth()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [visible, setVisible] = useState(false)
   if (user) return <Navigate to="/" replace />
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -24,26 +27,52 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="card w-full max-w-sm !p-8">
-        <div className="mb-6 text-center">
-          <ShieldCheck size={44} className="mx-auto text-sky-400" />
-          <h1 className="mt-2 text-2xl font-semibold text-white">PhishGuard</h1>
-          <p className="text-sm text-slate-400">Centro de Operaciones · DTI e investigación</p>
+    <main className="grid min-h-screen bg-surface lg:grid-cols-2">
+      <section className="relative hidden overflow-hidden bg-[#0f1215] lg:block">
+        <img src={photo} alt="" className="absolute inset-0 size-full object-cover" />
+        <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/30 to-black/40" />
+        <div className="relative flex h-full flex-col justify-end p-12 text-white xl:p-16">
+          <h2 className="max-w-md text-4xl leading-[1.15] font-semibold">Cada enlace se revisa antes de abrirse.</h2>
+          <p className="mt-4 max-w-md text-white/75">
+            Protección contra phishing para las estaciones de trabajo.
+          </p>
         </div>
-        <ErrorBox message={error} />
-        <label className="mb-3 block text-sm text-slate-300">
-          Usuario
-          <input name="username" className="input mt-1 w-full" autoComplete="username" maxLength={64} required autoFocus />
-        </label>
-        <label className="mb-6 block text-sm text-slate-300">
-          Contraseña
-          <input name="password" type="password" className="input mt-1 w-full" autoComplete="current-password" maxLength={72} required />
-        </label>
-        <button className="btn btn-primary w-full" disabled={busy}>
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />} Iniciar sesión
-        </button>
-      </form>
+      </section>
+
+      <section className="flex flex-col p-6 sm:p-10">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Logo />
+            <span className="font-display text-lg font-semibold">PhishGuard</span>
+          </div>
+          <ThemeToggle />
+        </div>
+
+        <form onSubmit={submit} className="m-auto w-full max-w-sm py-10">
+          <h1 className="text-3xl font-semibold">Iniciar sesión</h1>
+          <p className="mt-2 mb-8 text-sm text-muted">Ingresa con tu cuenta del panel de seguridad.</p>
+          <ErrorBox message={error} />
+          <label className="mb-4 block text-sm font-medium">
+            Usuario
+            <input name="username" className="input mt-1.5 w-full !py-2.5" autoComplete="username" maxLength={64} required autoFocus />
+          </label>
+          <label className="mb-7 block text-sm font-medium">
+            Contraseña
+            <span className="relative mt-1.5 block">
+              <input name="password" type={visible ? 'text' : 'password'} className="input w-full !py-2.5 !pr-11" autoComplete="current-password" maxLength={72} required />
+              <button type="button" className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-muted hover:text-ink"
+                onClick={() => setVisible((v) => !v)} aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
+                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
+          </label>
+          <button className="btn btn-primary w-full !py-2.5" disabled={busy}>
+            {busy && <Loader2 size={16} className="animate-spin" />} Ingresar
+          </button>
+        </form>
+
+        <p className="text-center text-xs text-muted">Acceso restringido a personal autorizado.</p>
+      </section>
     </main>
   )
 }

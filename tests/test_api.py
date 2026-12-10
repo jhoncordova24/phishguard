@@ -196,7 +196,27 @@ def test_hardware_y_oe2(client, auth):
     assert pc["delta_ram_mb"]["delta"] == 100 and pc["delta_ram_mb"]["ok"] is True
     assert pc["t_inf"]["avg_ok"] is True and pc["t_total"]["avg_ok"] is False
     assert datos["server"]["delta_cpu_pct"]["delta"] is None  # falta la fase de operación
-    assert len(datos["stations"]) == 21
+    assert datos["total_stations"] == len(datos["stations"]) == 1  # sin actividad no aparecen
+
+
+def test_total_stations_cuenta_solo_las_operativas(client, auth):
+    def total(**params):
+        datos = client.get("/dashboard/oe2-performance", headers=auth, params=params).json()
+        lista = client.get("/stations", headers=auth, params={"connected": True}).json()
+        codigos = [s["pc_code"] for s in datos["stations"]]
+        assert codigos == [s["pc_code"] for s in lista]
+        assert datos["total_stations"] == len(codigos)
+        return datos["total_stations"]
+
+    assert total() == 0
+    analizar(client, URL_PHISHING, pc="PC-LYB-02")  # last_seen_at y evento: cuenta una vez
+    insertar(client, "allowed")  # solo evento (estación 1)
+    assert client.post("/telemetry/hardware", json={  # solo hardware
+        "source_type": "endpoint", "pc_code": "PC-GRA-03", "phase": "basal",
+        "cpu_pct": 1, "ram_mb": 10}).status_code == 201
+    assert total() == 3
+    assert total(date_from="2020-01-01", date_to="2020-01-01") == 3
+    assert len(client.get("/stations", headers=auth).json()) == 21  # no se borra nada
 
 
 def test_hardware_en_lote_y_consulta_de_estacion(client):

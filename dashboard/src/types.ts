@@ -76,7 +76,7 @@ export interface ResourceDelta {
 export interface Latencies { t_inf: LatencyStats; t_total: LatencyStats }
 export interface Resources { delta_cpu_pct: ResourceDelta; delta_ram_mb: ResourceDelta }
 export type StationPerf = Latencies & Resources & { pc_code: string; assigned_user: string; branch: Branch }
-export interface Performance { global_latency: Latencies; stations: StationPerf[]; server: Resources }
+export interface Performance { total_stations: number; global_latency: Latencies; stations: StationPerf[]; server: Resources }
 
 export interface StationIn {
   pc_code: string

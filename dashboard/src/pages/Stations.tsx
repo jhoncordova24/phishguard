@@ -11,9 +11,9 @@ import { BRANCHES, type Branch, type Station, type StationIn } from '../types'
 const ONLINE_MS = 5 * 60_000
 
 function status(s: Station): [string, string] {
-  if (!s.is_active) return ['Desactivada', 'bg-slate-600']
-  if (!s.last_seen_at) return ['Sin conexión aún', 'bg-slate-500']
-  return Date.now() - Date.parse(s.last_seen_at) <= ONLINE_MS ? ['En línea', 'bg-emerald-400'] : ['Sin actividad', 'bg-amber-400']
+  if (!s.is_active) return ['Desactivada', 'bg-muted/60']
+  if (!s.last_seen_at) return ['Sin conexión aún', 'bg-muted/40']
+  return Date.now() - Date.parse(s.last_seen_at) <= ONLINE_MS ? ['En línea', 'bg-good'] : ['Sin actividad', 'bg-warn']
 }
 
 function EditForm({ station, onClose, onSaved }: { station: Station; onClose: () => void; onSaved: () => void }) {
@@ -46,7 +46,7 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
   }
 
   const field = (name: keyof StationIn, label: string, max: number, extra: object = {}) => (
-    <label className="block text-sm text-slate-300">
+    <label className="block text-sm text-ink">
       {label}
       <input name={name} className="input mt-1 w-full" maxLength={max} defaultValue={String(station[name] ?? '')} {...extra} />
     </label>
@@ -58,7 +58,7 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">{field('assigned_user', 'Nombre del trabajador', 128)}</div>
         {field('area', 'Área', 64)}
-        <label className="block text-sm text-slate-300">
+        <label className="block text-sm text-ink">
           Sede
           <select name="branch" className="input mt-1 w-full" defaultValue={station.branch}>
             {BRANCHES.map((b) => <option key={b}>{b}</option>)}
@@ -67,11 +67,11 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
         {field('pc_code', 'Código PC', 32, { required: true, pattern: '[A-Za-z0-9_\\-]{1,32}' })}
         {field('ip_address', 'Dirección IP', 45)}
         {field('hostname', 'Nombre de equipo (hostname)', 128)}
-        <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-300">
+        <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink">
           <input type="checkbox" name="is_active" defaultChecked={station.is_active} /> Estación activa
         </label>
         {/* La extensión se identifica por pc_code. */}
-        <p className="text-xs text-amber-300 sm:col-span-2">Si cambia el Código PC, actualice también la extensión instalada en ese equipo.</p>
+        <p className="text-xs text-warn sm:col-span-2">Si cambia el Código PC, actualice también la extensión instalada en ese equipo.</p>
         <div className="flex justify-end gap-2 sm:col-span-2">
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" disabled={busy}>Guardar cambios</button>
@@ -83,7 +83,8 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
 
 export default function Stations() {
   const { isAdmin } = useAuth()
-  const { data, error, reload } = useApi<Station[]>('/stations', 15_000)
+  const [showAll, setShowAll] = useState(false)
+  const { data, error, reload } = useApi<Station[]>(showAll ? '/stations' : '/stations?connected=true', 15_000)
   const [branch, setBranch] = useState('')
   const [editing, setEditing] = useState<Station | null>(null)
   const close = useCallback(() => setEditing(null), [])
@@ -93,7 +94,10 @@ export default function Stations() {
   return (
     <>
       <PageTitle title="Estaciones y Usuarios" subtitle={`${rows.length} estaciones · ${online} en línea (actividad en los últimos 5 min)`}>
-        {!isAdmin && <span className="flex items-center gap-1 text-xs text-amber-300"><Lock size={14} /> Solo lectura (auditor)</span>}
+        {!isAdmin && <span className="flex items-center gap-1 text-xs text-warn"><Lock size={14} /> Solo lectura (auditor)</span>}
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar sin conexión
+        </label>
         <select className="input" aria-label="Filtrar por sede" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">Todas las sedes</option>
           {BRANCHES.map((b) => <option key={b}>{b}</option>)}
@@ -102,13 +106,14 @@ export default function Stations() {
       <ErrorBox message={error} />
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
+          {!rows.length && <p className="text-sm text-muted">No hay estaciones conectadas para mostrar.</p>}
           <table className="w-full">
             <thead><tr>{['Estado', 'Código PC', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((s) => {
                 const [label, dot] = status(s)
                 return (
-                  <tr key={s.id} className="hover:bg-white/5">
+                  <tr key={s.id} className="hover:bg-subtle">
                     <td className="td whitespace-nowrap"><span className={`mr-2 inline-block size-2 rounded-full ${dot}`} />{label}</td>
                     <td className="td font-mono whitespace-nowrap">{s.pc_code}</td>
                     <td className="td">{s.assigned_user}</td>

@@ -8,7 +8,7 @@ async function checkHealth(apiUrl, element) {
     element.className = 'ok'
     return true
   } catch {
-    element.textContent = '● Sin conexión con el microservicio'
+    element.textContent = '● Sin conexión con el servidor'
     element.className = 'warn'
     return false
   }

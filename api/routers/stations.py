@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.deps import current_user, get_db, require_admin
-from api.models import Station
+from api.models import Station, estacion_operativa
 from api.schemas import StationIn, StationOut
 
 router = APIRouter(prefix="/stations", tags=["estaciones"], dependencies=[Depends(current_user)])
@@ -26,8 +26,11 @@ def _guardar(db: Session, conflicto: str) -> None:
 
 
 @router.get("", response_model=list[StationOut])
-def listar(db: Session = Depends(get_db)):
-    return list(db.scalars(select(Station).order_by(Station.pc_code)))
+def listar(connected: bool = False, db: Session = Depends(get_db)):
+    consulta = select(Station).order_by(Station.pc_code)
+    if connected:
+        consulta = consulta.where(estacion_operativa())
+    return list(db.scalars(consulta))
 
 
 @router.get("/{station_id}", response_model=StationOut)

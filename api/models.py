@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String, exists, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from api.database import Base
@@ -102,3 +102,12 @@ class HardwareMetric(Base):
     cpu_pct: Mapped[float] = mapped_column(Float)
     ram_mb: Mapped[float] = mapped_column(Float)
     recorded_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+def estacion_operativa():
+    """Filtro SQL: la estación dio señales alguna vez (conexión, eventos o muestras)."""
+    return or_(
+        Station.last_seen_at.is_not(None),
+        exists().where(NavigationEvent.station_id == Station.id),
+        exists().where(HardwareMetric.station_id == Station.id),
+    )

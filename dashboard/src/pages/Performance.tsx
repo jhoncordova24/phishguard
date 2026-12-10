@@ -10,18 +10,18 @@ import type { LatencyStats, Performance as Perf, Resources } from '../types'
 function LatencyCard({ title, s }: { title: string; s: LatencyStats }) {
   return (
     <div className="card">
-      <div className="text-sm font-semibold text-white">{title}</div>
-      <div className="text-xs text-slate-400">Umbral &lt; {s.threshold_ms} ms · n = {num(s.n)}</div>
+      <div className="text-sm font-semibold text-ink">{title}</div>
+      <div className="text-xs text-muted">Umbral &lt; {s.threshold_ms} ms · n = {num(s.n)}</div>
       {([['Promedio', s.avg_ms, s.avg_ok], ['p95', s.p95_ms, s.p95_ok]] as const).map(([label, v, ok]) => (
         <div key={label} className="mt-3 flex items-end justify-between gap-2">
           <div>
-            <div className="text-xs text-slate-400">{label}</div>
-            <div className="text-2xl font-semibold text-white">{num(v, 2)} <span className="text-sm text-slate-400">ms</span></div>
+            <div className="text-xs text-muted">{label}</div>
+            <div className="text-2xl font-semibold text-ink">{num(v, 2)} <span className="text-sm text-muted">ms</span></div>
           </div>
           <Compliance ok={ok} />
         </div>
       ))}
-      <div className="mt-3 text-xs text-slate-400">
+      <div className="mt-3 text-xs text-muted">
         {s.n ? `${num(s.pct_under_threshold, 1)} % bajo el umbral · máx. ${num(s.max_ms, 2)} ms` : 'Sin mediciones'}
       </div>
     </div>
@@ -37,19 +37,19 @@ function ResourceCard({ title, unit, k, data }: { title: string; unit: string; k
   const mean = measured.length ? measured.reduce((a, r) => a + r.delta!, 0) / measured.length : null
   return (
     <div className="card">
-      <div className="text-sm font-semibold text-white">{title}</div>
-      <div className="text-xs text-slate-400">Umbral &lt; {server.threshold} {unit}</div>
+      <div className="text-sm font-semibold text-ink">{title}</div>
+      <div className="text-xs text-muted">Umbral &lt; {server.threshold} {unit}</div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div>
-          <div className="text-xs text-slate-400">Media de estaciones</div>
-          <div className="text-2xl font-semibold text-white">{num(mean, 2)} <span className="text-sm text-slate-400">{unit}</span></div>
+          <div className="text-xs text-muted">Media de estaciones</div>
+          <div className="text-2xl font-semibold text-ink">{num(mean, 2)} <span className="text-sm text-muted">{unit}</span></div>
         </div>
         <Compliance ok={mean === null ? null : mean < server.threshold} />
       </div>
-      <div className="mt-3 text-xs text-slate-400">
-        {measured.filter((r) => r.ok).length} de {measured.length} estaciones medidas cumplen ({data.stations.length} registradas)
+      <div className="mt-3 text-xs text-muted">
+        {measured.filter((r) => r.ok).length} de {measured.length} estaciones medidas cumplen ({data.total_stations} registradas)
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs text-slate-300">
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-ink">
         Servidor: {num(server.delta, 2)} {unit} <Compliance ok={server.ok} />
       </div>
     </div>
@@ -100,15 +100,15 @@ export default function Performance() {
 
   return (
     <>
-      <PageTitle title="Desempeño Técnico y Recursos" subtitle="OE2: cumplimiento frente a los umbrales de la tesis (estrictamente menor)">
+      <PageTitle title="Rendimiento" subtitle="Tiempos de respuesta y consumo de recursos frente a los límites establecidos.">
         <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
       </PageTitle>
       <ErrorBox message={error} />
       {!data ? !error && <Loading /> : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <LatencyCard title="Inferencia (T_inf)" s={data.global_latency.t_inf} />
-            <LatencyCard title="Extremo a extremo (T_total)" s={data.global_latency.t_total} />
+            <LatencyCard title="Análisis del modelo (T_inf)" s={data.global_latency.t_inf} />
+            <LatencyCard title="Respuesta completa (T_total)" s={data.global_latency.t_total} />
             <ResourceCard title="ΔCPU (operación − basal)" unit="%" k="delta_cpu_pct" data={data} />
             <ResourceCard title="ΔRAM (operación − basal)" unit="MB" k="delta_ram_mb" data={data} />
           </div>
@@ -119,7 +119,7 @@ export default function Performance() {
             <ResourceChart title="RAM: basal vs. operación" unit="MB" k="delta_ram_mb" data={data} />
           </div>
           <section className="card overflow-x-auto">
-            <h2 className="mb-2 text-sm font-semibold text-white">Detalle por estación</h2>
+            <h2 className="mb-2 text-sm font-semibold text-ink">Detalle por estación</h2>
             <table className="w-full">
               <thead><tr>{['Estación', 'Sede', 'n (T_inf)', 'T_inf prom / p95 (ms)', 'T_total prom / p95 (ms)', 'ΔCPU (%)', 'ΔRAM (MB)'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
               <tbody>
