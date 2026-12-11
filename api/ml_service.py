@@ -12,6 +12,7 @@ import numpy as np
 
 import features
 from api.config import UMBRAL_PHISHING
+from api.schemas import SUFIJOS_PROHIBIDOS
 
 
 class ModelIntegrityError(RuntimeError):
@@ -73,6 +74,12 @@ def browser_host(url: str) -> str:
 
 
 def is_whitelisted(host: str, dominios: set[str]) -> bool:
-    """True si el host es un dominio de la lista o un subdominio real (nunca por subcadena)."""
+    """True si el host es un dominio de la lista o un subdominio real (nunca por subcadena).
+
+    Una entrada "www.sitio.pe" vale como "sitio.pe": el administrador suele copiarla así de la
+    barra del navegador. No se recorta si lo que queda es un sufijo abierto a terceros.
+    """
+    raices = {d.removeprefix("www.") for d in dominios}
+    dominios = dominios | {r for r in raices if "." in r and r not in SUFIJOS_PROHIBIDOS}
     etiquetas = host.split(".")
     return any(".".join(etiquetas[i:]) in dominios for i in range(len(etiquetas)))

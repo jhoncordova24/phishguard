@@ -153,6 +153,16 @@ def test_whitelist_no_se_puede_enganar(url):
     assert not is_whitelisted(browser_host(url), {"google.com", "paypal.com"})
 
 
+def test_whitelist_entrada_con_www_cubre_el_dominio():
+    lista = {"www.falabella.com.pe"}
+    for host in ("falabella.com.pe", "www.falabella.com.pe", "tienda.falabella.com.pe"):
+        assert is_whitelisted(host, lista)
+    assert not is_whitelisted("malofalabella.com.pe", lista)
+    # Quitar "www." nunca debe autorizar un sufijo completo.
+    assert not is_whitelisted("malo.gob.pe", {"www.gob.pe"})
+    assert not is_whitelisted("malo.com", {"www.com"})
+
+
 def test_crud_whitelist(client, auth):
     r = client.post("/whitelist", headers=auth, json={"domain": "Mi-Proveedor.pe"})
     assert r.status_code == 201 and r.json()["domain"] == "mi-proveedor.pe"
