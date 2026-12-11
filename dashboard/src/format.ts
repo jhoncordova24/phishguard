@@ -25,3 +25,10 @@ export const COLORS = {
   allowed: 'var(--s1)', blocked: 'var(--s2)', whitelisted: 'var(--s3)', incident: 'var(--s4)',
   muted: 'var(--muted)', grid: 'var(--line)', threshold: 'var(--limit)',
 }
+
+/** True si algún campo contiene el texto buscado, sin distinguir mayúsculas ni tildes. */
+export function matches(query: string, ...fields: (string | null)[]): boolean {
+  const plain = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  const q = plain(query.trim())
+  return fields.some((f) => plain(f ?? '').includes(q))
+}

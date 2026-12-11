@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ErrorBox, Loading } from '../components/ui'
-import { dateTime } from '../format'
+import { dateTime, matches } from '../format'
 import { useApi } from '../hooks'
 import type { WhitelistItem } from '../types'
 
@@ -13,6 +13,8 @@ export default function Whitelist() {
   const [domain, setDomain] = useState('')
   const [description, setDescription] = useState('')
   const [actionError, setActionError] = useState('')
+  const [query, setQuery] = useState('')
+  const rows = data?.filter((w) => matches(query, w.domain, w.description, w.added_by)) ?? []
 
   const run = async (task: () => Promise<unknown>) => {
     setActionError('')
@@ -48,10 +50,11 @@ export default function Whitelist() {
       )}
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
+          <input type="search" className="input mb-3 w-full sm:w-80" aria-label="Buscar en la lista blanca" placeholder="Buscar dominio o descripción…" value={query} onChange={(e) => setQuery(e.target.value)} />
           <table className="w-full">
             <thead><tr>{['Dominio', 'Descripción', 'Agregado por', 'Fecha', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
             <tbody>
-              {data.map((w) => (
+              {rows.map((w) => (
                 <tr key={w.id}>
                   <td className="td font-mono">{w.domain}</td>
                   <td className="td">{w.description}</td>
@@ -62,7 +65,7 @@ export default function Whitelist() {
                   </td>
                 </tr>
               ))}
-              {!data.length && <tr><td className="td text-center text-muted" colSpan={5}>La lista está vacía.</td></tr>}
+              {!rows.length && <tr><td className="td text-center text-muted" colSpan={5}>{data.length ? 'Ningún dominio coincide con la búsqueda.' : 'La lista está vacía.'}</td></tr>}
             </tbody>
           </table>
         </section>

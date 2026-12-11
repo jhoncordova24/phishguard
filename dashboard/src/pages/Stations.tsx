@@ -3,7 +3,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ErrorBox, Loading, Modal, PageTitle } from '../components/ui'
-import { dateTime } from '../format'
+import { dateTime, matches } from '../format'
 import { useApi } from '../hooks'
 import { BRANCHES, type Branch, type Station, type StationIn } from '../types'
 
@@ -88,7 +88,9 @@ export default function Stations() {
   const [branch, setBranch] = useState('')
   const [editing, setEditing] = useState<Station | null>(null)
   const close = useCallback(() => setEditing(null), [])
-  const rows = data?.filter((s) => !branch || s.branch === branch) ?? []
+  const [query, setQuery] = useState('')
+  const rows = data?.filter((s) => (!branch || s.branch === branch)
+    && matches(query, s.pc_code, s.assigned_user, s.area, s.ip_address, s.hostname)) ?? []
   const online = rows.filter((s) => status(s)[0] === 'En línea').length
 
   return (
@@ -98,6 +100,7 @@ export default function Stations() {
         <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar sin conexión
         </label>
+        <input type="search" className="input" aria-label="Buscar estación" placeholder="Buscar PC, trabajador, área o IP…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select className="input" aria-label="Filtrar por sede" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">Todas las sedes</option>
           {BRANCHES.map((b) => <option key={b}>{b}</option>)}
@@ -106,7 +109,7 @@ export default function Stations() {
       <ErrorBox message={error} />
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
-          {!rows.length && <p className="text-sm text-muted">No hay estaciones conectadas para mostrar.</p>}
+          {!rows.length && <p className="text-sm text-muted">{query ? 'Ninguna estación coincide con la búsqueda. Si está sin conexión, marque «Mostrar sin conexión».' : 'No hay estaciones conectadas para mostrar.'}</p>}
           <table className="w-full">
             <thead><tr>{['Estado', 'Código PC', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
             <tbody>
