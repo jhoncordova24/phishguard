@@ -59,3 +59,25 @@ def test_agente_no_registra_ceros_sin_procesos():
     import psutil
     cpu, ram = monitor_agent.Sampler(lambda: [psutil.Process()]).sample()
     assert 0 <= cpu <= 100 and ram > 0
+
+
+def test_agente_se_presenta_y_no_mide_con_el_codigo_de_otra_pc(tmp_path, monkeypatch, capsys):
+    from fastapi.testclient import TestClient
+
+    from api.config import Settings
+    from api.main import create_app
+
+    ajustes = Settings(db_path=tmp_path / "a.db", admin_password="Clave-de-prueba-1", jwt_secret="s" * 32)
+    with TestClient(create_app(ajustes)) as c:
+        monkeypatch.setattr(monitor_agent.socket, "gethostname", lambda: "PC TRES")
+        monitor_agent.register(c, "http://testserver", "PC-LYB-03")
+        assert "PC-TRES" in capsys.readouterr().out  # el espacio no es válido en un nombre de equipo
+
+        monkeypatch.setattr(monitor_agent.socket, "gethostname", lambda: "PC-UNO")
+        with pytest.raises(SystemExit, match="registrada para el equipo PC-TRES"):
+            monitor_agent.register(c, "http://testserver", "PC-LYB-03")
+        with pytest.raises(SystemExit, match="no está registrada"):
+            monitor_agent.register(c, "http://testserver", "PC-NOEXISTE")
+
+    nombre, ip = monitor_agent.identity("http://127.0.0.1:8000")
+    assert nombre and ip is None  # la IP de loopback no identifica a la PC

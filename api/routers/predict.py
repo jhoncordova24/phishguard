@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from api.binding import bind, client_ip, conflict
+from api.binding import bind, client_ip
 from api.deps import get_db, get_station
 from api.ml_service import browser_host, is_whitelisted
 from api.models import NavigationEvent, WhitelistDomain, utcnow
@@ -17,8 +17,8 @@ def predict(datos: PredictIn, request: Request, db: Session = Depends(get_db)):
     ml = request.app.state.ml
     estacion = get_station(db, datos.pc_code)
     # Sin device_id (extensión antigua) no hay candado; con él, un código no se comparte.
-    if datos.device_id and not bind(db, estacion, datos.device_id):
-        raise conflict(estacion)
+    if datos.device_id:
+        bind(db, estacion, datos.device_id)
     dominios = set(db.scalars(select(WhitelistDomain.domain)))
 
     try:
@@ -36,7 +36,7 @@ def predict(datos: PredictIn, request: Request, db: Session = Depends(get_db)):
     evento = NavigationEvent(
         station_id=estacion.id, url=datos.url, domain=host, prediction=prediccion,
         probability=probabilidad, action_taken=accion, model_version=ml.model_version,
-        t_ext_ms=datos.t_ext_ms, t_inf_ms=t_inf,
+        t_ext_ms=datos.t_ext_ms, t_inf_ms=t_inf, device_id=datos.device_id,
     )
     db.add(evento)
     db.commit()

@@ -5,10 +5,10 @@ from pydantic import Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from api.binding import bind, client_ip, conflict, reverse_dns
+from api.binding import bind, bind_agent, client_ip, reverse_dns
 from api.deps import get_db, get_station
 from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station
-from api.schemas import ClaimIn, ClientTimingIn, DeviceId, HardwareIn, StationChoice
+from api.schemas import AgentIn, ClaimIn, ClientTimingIn, DeviceId, HardwareIn, StationChoice
 
 router = APIRouter(prefix="/telemetry", tags=["telemetría"])
 
@@ -52,6 +52,7 @@ def estaciones_disponibles(device_id: DeviceId | None = None, db: Session = Depe
         pc_code=s.pc_code, branch=s.branch,
         occupied=s.device_id is not None and s.device_id != device_id,
         mine=device_id is not None and s.device_id == device_id,
+        has_history=s.last_seen_at is not None,
     ) for s in estaciones]
 
 
@@ -59,15 +60,39 @@ def estaciones_disponibles(device_id: DeviceId | None = None, db: Session = Depe
 def reclamar_estacion(pc_code: str, datos: ClaimIn, request: Request, db: Session = Depends(get_db)):
     """La extensión reserva su código al guardar la configuración. 409 si es de otro equipo."""
     estacion = get_station(db, pc_code.strip().upper())
-    if not estacion.is_active:
-        raise HTTPException(409, f"La estación {estacion.pc_code} está desactivada en el panel.")
-    if not bind(db, estacion, datos.device_id):
-        raise conflict(estacion)
-    estacion.ip_address = client_ip(request) or estacion.ip_address
-    estacion.hostname = reverse_dns(estacion.ip_address) or estacion.hostname
+    _activa(estacion)
+    bind(db, estacion, datos.device_id)
+    ip = client_ip(request)
+    if ip:
+        estacion.ip_address = ip
+        if not estacion.agent_hostname:  # el nombre que da el agente es más fiable que el DNS
+            estacion.hostname = reverse_dns(ip) or estacion.hostname
     db.commit()
     return {"pc_code": estacion.pc_code, "branch": estacion.branch,
             "ip_address": estacion.ip_address, "hostname": estacion.hostname}
+
+
+@router.post("/stations/{pc_code}/agent")
+def registrar_agente(pc_code: str, datos: AgentIn, request: Request, db: Session = Depends(get_db)):
+    """El agente de monitoreo se presenta al arrancar con el nombre e IP reales de la PC.
+
+    409 si ese código ya es de otro equipo o si este equipo ya usa otro código: el agente se
+    detiene antes de medir y nada se registra con un código equivocado.
+    """
+    estacion = get_station(db, pc_code.strip().upper())
+    _activa(estacion)
+    bind_agent(db, estacion, datos.hostname)
+    estacion.hostname = datos.hostname
+    ip_local = datos.ip_address if datos.ip_address and not datos.ip_address.is_loopback else None
+    estacion.ip_address = str(ip_local) if ip_local else client_ip(request) or estacion.ip_address
+    db.commit()
+    return {"pc_code": estacion.pc_code, "branch": estacion.branch,
+            "ip_address": estacion.ip_address, "hostname": estacion.hostname}
+
+
+def _activa(estacion: Station) -> None:
+    if not estacion.is_active:
+        raise HTTPException(409, f"La estación {estacion.pc_code} está desactivada en el panel.")
 
 
 @router.get("/stations/{pc_code}")

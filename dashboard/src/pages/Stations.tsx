@@ -97,7 +97,7 @@ export default function Stations() {
 
   // Libera el código para que otro equipo pueda elegirlo (equipo cambiado, formateado o mal configurado).
   const unlink = async (s: Station) => {
-    if (!confirm(`¿Liberar ${s.pc_code}? El equipo que la usa dejará de estar protegido hasta que vuelva a elegir una estación en la extensión.`)) return
+    if (!confirm(`¿Liberar ${s.pc_code}? Hágalo solo si la PC se cambió, se formateó o se configuró con un código equivocado. Su extensión y su agente de monitoreo dejarán de enviar datos hasta que se vuelvan a configurar.`)) return
     setNotice('')
     setActionError('')
     try {
@@ -136,10 +136,11 @@ export default function Stations() {
                   <tr key={s.id} className="hover:bg-subtle">
                     <td className="td whitespace-nowrap"><span className={`mr-2 inline-block size-2 rounded-full ${dot}`} />{label}</td>
                     <td className="td font-mono whitespace-nowrap">{s.pc_code}</td>
-                    <td className="td whitespace-nowrap" title={s.claimed_at ? `Vinculada el ${dateTime(s.claimed_at)}` : 'Ningún equipo usa este código'}>
-                      {s.device_linked
+                    <td className="td whitespace-nowrap" title={s.claimed_at ? `Extensión vinculada el ${dateTime(s.claimed_at)}` : 'Ninguna extensión usa este código'}>
+                      {s.device_linked || s.agent_linked
                         ? <span className="inline-flex items-center gap-1 text-good"><Link2 size={14} /> Vinculada</span>
                         : <span className="text-muted">Libre</span>}
+                      {s.agent_linked && <span className="block text-xs text-muted">{s.device_linked ? 'extensión + monitor' : 'solo monitor'}</span>}
                     </td>
                     <td className="td">{s.assigned_user}</td>
                     <td className="td">{s.area}</td>
@@ -151,7 +152,7 @@ export default function Stations() {
                       {isAdmin && (
                         <div className="flex gap-2">
                           <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>
-                          {s.device_linked && <button className="btn !py-1" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
+                          {(s.device_linked || s.agent_linked) && <button className="btn !py-1" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
                         </div>
                       )}
                     </td>

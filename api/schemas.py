@@ -4,8 +4,8 @@ import re
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import (AwareDatetime, BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints,
-                      field_validator, model_validator)
+from pydantic import (AwareDatetime, BaseModel, ConfigDict, Field, IPvAnyAddress, PlainSerializer,
+                      StringConstraints, field_validator, model_validator)
 
 Branch = Literal["Oficinas LYB", "Tienda Piura", "Tienda Grau"]
 Action = Literal["allowed", "blocked", "whitelisted"]
@@ -104,6 +104,7 @@ class StationOut(StationIn):
     last_seen_at: UtcDatetime | None
     device_linked: bool = False  # el identificador del equipo no se expone, solo si existe
     claimed_at: UtcDatetime | None = None
+    agent_linked: bool = False   # el agente de monitoreo de un equipo ya usa este código
 
 
 class ClaimIn(BaseModel):
@@ -116,6 +117,13 @@ class StationChoice(BaseModel):
     branch: str
     occupied: bool  # vinculada a OTRO equipo
     mine: bool      # vinculada a este equipo
+    has_history: bool = False  # ya envió datos: elegirla por error mezclaría dos PCs
+
+
+class AgentIn(BaseModel):
+    """El agente de monitoreo se presenta: nombre de Windows e IP local del equipo."""
+    hostname: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._\-]+$")
+    ip_address: IPvAnyAddress | None = None
 
 
 class WhitelistIn(BaseModel):

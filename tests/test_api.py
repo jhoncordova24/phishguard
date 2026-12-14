@@ -10,13 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from api.config import Settings
 from api.main import create_app
 from api.metrics import kpis, latency_stats, resource_delta
 from api.ml_service import MLService, ModelIntegrityError, browser_host, is_whitelisted
-from api.models import AdminUser, NavigationEvent
+from api.models import AdminUser, NavigationEvent, Station
 from api.security import create_token
 
 CLAVE = "Clave-de-prueba-1*"
@@ -374,10 +374,23 @@ def test_un_codigo_solo_para_un_equipo(client, auth):
     assert "PC-LYB-03" in {s["pc_code"] for s in conectadas}  # recién configurada ya sale en el panel
 
 
-def test_un_equipo_solo_tiene_un_codigo(client):
+def test_un_equipo_no_cambia_de_codigo_sin_que_lo_libere_el_admin(client, auth):
     assert reclamar(client, "PC-LYB-01", EQUIPO_A).status_code == 200
-    assert reclamar(client, "PC-LYB-04", EQUIPO_A).status_code == 200  # se mudó de código
-    assert reclamar(client, "PC-LYB-01", EQUIPO_B).status_code == 200  # el anterior quedó libre
+    r = reclamar(client, "PC-LYB-04", EQUIPO_A)  # PC-LYB-01 configurada por error como PC-LYB-04
+    assert r.status_code == 409 and "ya está vinculado a PC-LYB-01" in r.json()["detail"]
+    r = client.post("/predict", json={"url": "https://www.google.com", "pc_code": "PC-LYB-04", "device_id": EQUIPO_A})
+    assert r.status_code == 409
+    assert not estacion_por_codigo(client, auth, "PC-LYB-04")["last_seen_at"]  # nada quedó a su nombre
+    client.post(f"/stations/{estacion_por_codigo(client, auth, 'PC-LYB-01')['id']}/release", headers=auth)
+    assert reclamar(client, "PC-LYB-04", EQUIPO_A).status_code == 200
+
+
+def test_cada_evento_guarda_el_equipo_que_lo_envio(client):
+    analizar(client, "https://www.google.com", pc="PC-LYB-07", device_id=EQUIPO_A)
+    analizar(client, "https://www.google.com", pc="PC-LYB-07")  # extensión 1.0, sin identificador
+    with client.app.state.session_factory() as db:
+        equipos = db.scalars(select(NavigationEvent.device_id).order_by(NavigationEvent.id)).all()
+    assert equipos == [EQUIPO_A, None]
 
 
 def test_reclamar_estacion_desactivada_o_inexistente(client, auth):
@@ -399,9 +412,13 @@ def test_lista_de_estaciones_para_la_extension(client, auth):
     assert len(lista) == 20 and "PC-GRA-03" not in por_codigo  # sin las desactivadas
     assert lista[0]["pc_code"] == "PC-LYB-01" and lista[-1]["pc_code"] == "PC-GRA-02"  # orden del panel
     assert por_codigo["PC-LYB-01"] == {"pc_code": "PC-LYB-01", "branch": "Oficinas LYB",
-                                       "occupied": False, "mine": True}
+                                       "occupied": False, "mine": True, "has_history": False}
     assert por_codigo["PC-LYB-02"]["occupied"] and not por_codigo["PC-LYB-02"]["mine"]
-    assert set(lista[0]) == {"pc_code", "branch", "occupied", "mine"}  # nada de IP ni trabajador
+    assert set(lista[0]) == {"pc_code", "branch", "occupied", "mine", "has_history"}  # sin IP ni trabajador
+    assert not por_codigo["PC-LYB-03"]["has_history"]
+    analizar(client, "https://www.google.com", pc="PC-LYB-03")
+    lista = client.get("/telemetry/stations", params={"device_id": EQUIPO_A}).json()
+    assert {e["pc_code"]: e for e in lista}["PC-LYB-03"]["has_history"]  # la extensión pedirá confirmar
 
     sin_equipo = client.get("/telemetry/stations").json()
     assert sum(e["occupied"] for e in sin_equipo) == 2 and not any(e["mine"] for e in sin_equipo)
@@ -426,6 +443,58 @@ def test_admin_libera_la_estacion(client, auth):
     assert reclamar(client, "PC-LYB-06", EQUIPO_B).status_code == 200
 
 
+def registrar_agente(client, pc, hostname, ip=None):
+    return client.post(f"/telemetry/stations/{pc}/agent", json={"hostname": hostname, "ip_address": ip})
+
+
+def test_agente_registra_nombre_e_ip_reales(client, auth):
+    r = registrar_agente(client, "PC-LYB-08", "DESKTOP-LYB08", "10.20.0.58")
+    assert r.status_code == 200
+    estacion = estacion_por_codigo(client, auth, "PC-LYB-08")
+    assert (estacion["hostname"], estacion["ip_address"], estacion["agent_linked"]) == \
+        ("DESKTOP-LYB08", "10.20.0.58", True)
+    assert registrar_agente(client, "PC-LYB-08", "desktop-lyb08", "10.20.0.77").status_code == 200  # otra IP
+    assert estacion_por_codigo(client, auth, "PC-LYB-08")["ip_address"] == "10.20.0.77"
+    assert registrar_agente(client, "PC-LYB-09", "DESKTOP-X", "127.0.0.1").status_code == 200
+    assert estacion_por_codigo(client, auth, "PC-LYB-09")["ip_address"] == "testclient"  # loopback no sirve
+    assert registrar_agente(client, "PC-LYB-08", "mal nombre!").status_code == 422
+
+
+def test_agente_no_mezcla_dos_pcs(client, auth):
+    registrar_agente(client, "PC-LYB-03", "DESKTOP-TRES")
+    r = registrar_agente(client, "PC-LYB-03", "DESKTOP-UNO")  # otra PC con el mismo código
+    assert r.status_code == 409 and "registrada para el equipo DESKTOP-TRES" in r.json()["detail"]
+    r = registrar_agente(client, "PC-LYB-01", "DESKTOP-TRES")  # la PC 3 configurada como PC 1
+    assert r.status_code == 409 and "ya está registrado como PC-LYB-03" in r.json()["detail"]
+    assert estacion_por_codigo(client, auth, "PC-LYB-01")["hostname"] is None
+    client.post(f"/stations/{estacion_por_codigo(client, auth, 'PC-LYB-03')['id']}/release", headers=auth)
+    assert not estacion_por_codigo(client, auth, "PC-LYB-03")["agent_linked"]
+    assert registrar_agente(client, "PC-LYB-03", "DESKTOP-UNO").status_code == 200
+
+
+def test_ip_del_router_no_se_guarda(tmp_path):
+    from api.binding import router_ips
+
+    tabla = tmp_path / "route"
+    tabla.write_text("Iface\tDestination\tGateway\tFlags\n"
+                     "eth0\t00000000\t0164A8C0\t0003\n"     # predeterminada vía 192.168.100.1
+                     "eth0\t0064A8C0\t00000000\t0001\n")    # red local, sin puerta de enlace
+    assert router_ips("10.0.0.1, ", tabla) == {"192.168.100.1", "10.0.0.1"}
+    assert router_ips("", tmp_path / "no-existe") == frozenset()
+
+    ajustes = Settings(db_path=tmp_path / "r.db", admin_password=CLAVE, jwt_secret=SECRETO)
+    with TestClient(create_app(ajustes)) as c:
+        analizar(c, "https://www.google.com", pc="PC-LYB-02")
+    ajustes.router_ips = "testclient"  # el servidor de pruebas ve a todos como "testclient"
+    with TestClient(create_app(ajustes)) as c:
+        with c.app.state.session_factory() as db:  # al arrancar se borró la IP falsa
+            assert db.scalar(select(Station.ip_address).where(Station.pc_code == "PC-LYB-02")) is None
+        analizar(c, "https://www.google.com", pc="PC-LYB-02", device_id=EQUIPO_A)
+        assert reclamar(c, "PC-LYB-02", EQUIPO_A).status_code == 200
+        with c.app.state.session_factory() as db:
+            assert db.scalar(select(Station.ip_address).where(Station.pc_code == "PC-LYB-02")) is None
+
+
 def test_migracion_agrega_columnas_a_una_base_antigua(settings):
     import sqlite3
 
@@ -434,10 +503,15 @@ def test_migracion_agrega_columnas_a_una_base_antigua(settings):
     with sqlite3.connect(settings.db_path) as conexion:  # simula la base de la versión anterior
         conexion.execute("ALTER TABLE stations DROP COLUMN device_id")
         conexion.execute("ALTER TABLE stations DROP COLUMN claimed_at")
+        conexion.execute("ALTER TABLE stations DROP COLUMN agent_hostname")
+        conexion.execute("DROP INDEX ix_navigation_events_device_id")
+        conexion.execute("ALTER TABLE navigation_events DROP COLUMN device_id")
     with TestClient(create_app(settings)) as c:
         with c.app.state.session_factory() as db:
             columnas = {fila[1] for fila in db.execute(text("PRAGMA table_info(stations)"))}
-            assert {"device_id", "claimed_at"} <= columnas
+            assert {"device_id", "claimed_at", "agent_hostname"} <= columnas
+            eventos = {fila[1] for fila in db.execute(text("PRAGMA table_info(navigation_events)"))}
+            assert "device_id" in eventos
             assert db.execute(text("SELECT COUNT(*) FROM stations")).scalar() == 21
         assert reclamar(c, "PC-LYB-01", EQUIPO_A).status_code == 200
 

@@ -241,7 +241,8 @@ trabajador** y el **Área**. Hágalo antes de medir y guarde la correspondencia 
 
 1. Confirme que la extensión está **desactivada** y el navegador abierto con las pestañas de trabajo.
 2. Doble clic en `analysis\iniciar_monitor.bat`. Escriba la URL del servidor
-   (`http://192.168.1.50:8000`) y el código de la estación.
+   (`http://192.168.1.50:8000`) y el código de la estación. Debe decir *“Equipo … registrado como
+   PC-…”*. Si dice *“No se inició la medición”*, el código no corresponde a esta PC: revise la etiqueta.
 
    O desde PowerShell, en la raíz del repositorio:
    ```powershell
@@ -411,13 +412,23 @@ Test-NetConnection 192.168.1.50 -Port 8000      # TcpTestSucceeded debe ser True
 
 La extensión es *fail-open*: sin respuesta del servidor deja pasar la página.
 
-**Candado código ↔ equipo (extensión 1.1.0).** Cada extensión guarda un identificador aleatorio
-(no contiene datos de la PC ni del usuario). El primer equipo que usa un código libre se lo queda;
-un equipo solo tiene un código (si elige otro, el anterior se libera). Si se reinstala la extensión,
-el identificador cambia: libere el código en el panel y vuelva a elegirlo. Las extensiones 1.0.0
-siguen funcionando pero **sin candado**; actualícelas en todas las PC (carpeta nueva + **Recargar**).
-Al actualizar, la PC vincula sola su código en la primera página que abra; si otra PC ya lo tenía,
-el icono muestra `!` con el motivo y hay que elegir otro código en **Configuración**.
+**Candado código ↔ equipo (extensión 1.2.0).** Evita que los datos de dos PC se mezclen:
+
+- Cada extensión guarda un identificador aleatorio (no contiene datos de la PC ni del usuario) y cada
+  evento queda registrado con él. El primer equipo que usa un código libre se lo queda.
+- **Un equipo no cambia de código por su cuenta.** Una vez vinculado, la lista de la extensión queda
+  bloqueada; para cambiarlo, el administrador pulsa **Liberar** en **Estaciones**.
+- Si se elige un código que **ya tiene datos**, la extensión pide confirmar que esta PC es esa estación.
+- El agente de monitoreo envía el **nombre de Windows** y la **IP local** de la PC. Si ese código ya es
+  de otro equipo, o este equipo ya está registrado con otro código, el agente **no empieza a medir**.
+- La IP del router (la puerta de enlace del servidor, detectada sola) no se guarda como IP de una PC.
+  Para ignorar otras, defina `PHISHGUARD_ROUTER_IPS=ip1,ip2`.
+
+**Actualizar una PC que ya tenía la extensión:** no la quite. Copie los archivos nuevos **encima de la
+misma carpeta** que usa Chrome y pulse **Recargar (↻)** en `chrome://extensions/`. Así conserva su
+código y lo vincula sola en la primera página que abra. Si la quita o la carga desde otra carpeta,
+pierde su configuración y habrá que elegir el código a mano (con riesgo de error). Si otra PC ya
+tenía ese código, el icono muestra `!` con el motivo: revise cuál es la PC correcta y use **Liberar**.
 
 ### 5.2 `ERR_BLOCKED_BY_CLIENT` en incógnito
 

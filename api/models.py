@@ -52,10 +52,16 @@ class Station(Base):
     # Identificador aleatorio de la extensión que tiene este código: un código, un equipo.
     device_id: Mapped[str | None] = mapped_column(String(64))
     claimed_at: Mapped[datetime | None]
+    # Nombre de Windows del equipo que corre el agente de monitoreo con este código.
+    agent_hostname: Mapped[str | None] = mapped_column(String(128))
 
     @property
     def device_linked(self) -> bool:
         return self.device_id is not None
+
+    @property
+    def agent_linked(self) -> bool:
+        return self.agent_hostname is not None
 
 
 class WhitelistDomain(Base):
@@ -93,6 +99,8 @@ class NavigationEvent(Base):
     audit_status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     audit_source: Mapped[str | None] = mapped_column(String(256))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    # Qué extensión envió el evento: permite separar los datos si un código se asignó mal.
+    device_id: Mapped[str | None] = mapped_column(String(64), index=True)
 
     station: Mapped[Station] = relationship(lazy="joined")
 

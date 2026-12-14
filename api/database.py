@@ -37,7 +37,8 @@ def build_session_factory(engine: Engine) -> sessionmaker:
 # Columnas agregadas después de la primera versión. create_all no altera tablas existentes,
 # así que una base ya desplegada las recibe aquí, sin perder datos.
 _COLUMNAS_NUEVAS = {
-    "stations": {"device_id": "VARCHAR(64)", "claimed_at": "DATETIME"},
+    "stations": {"device_id": "VARCHAR(64)", "claimed_at": "DATETIME", "agent_hostname": "VARCHAR(128)"},
+    "navigation_events": {"device_id": "VARCHAR(64)"},
 }
 
 
@@ -48,3 +49,5 @@ def migrate(engine: Engine) -> None:
             for nombre, tipo in columnas.items():
                 if nombre not in existentes:
                     conexion.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {tipo}")
+        conexion.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_navigation_events_device_id ON navigation_events (device_id)")

@@ -93,6 +93,8 @@ export interface Station extends StationIn {
   /** Una extensión ya tomó este código; otro equipo no puede usarlo hasta liberarlo. */
   device_linked: boolean
   claimed_at: string | null
+  /** El agente de monitoreo de un equipo (identificado por su nombre de Windows) ya usa este código. */
+  agent_linked: boolean
 }
 
 export interface WhitelistItem { id: number; domain: string; description: string; added_by: string; created_at: string }

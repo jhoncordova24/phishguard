@@ -52,6 +52,9 @@ class Settings:
     jwt_secret: str = field(default_factory=lambda: os.environ.get("PHISHGUARD_JWT_SECRET", ""))
     jwt_expire_minutes: int = field(default_factory=lambda: int(
         _env("PHISHGUARD_JWT_EXPIRE_MINUTES", "480")))
+    # IP que no son de una PC (router o firewall que traduce direcciones), separadas por comas.
+    # La puerta de enlace del servidor se detecta sola; esto es para casos adicionales.
+    router_ips: str = field(default_factory=lambda: _env("PHISHGUARD_ROUTER_IPS", ""))
     cors_origin_regex: str = field(default_factory=lambda: _env(
         "PHISHGUARD_CORS_ORIGIN_REGEX",
         DEFAULT_CORS_ORIGIN_REGEX))

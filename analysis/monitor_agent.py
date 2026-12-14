@@ -14,10 +14,13 @@ import argparse
 import csv
 import json
 import os
+import re
+import socket
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import psutil
@@ -119,6 +122,42 @@ class Sender:
         print(f"\n  Aviso: {reason}; {len(self.queue)} muestras en espera.")
 
 
+def identity(api_url: str) -> tuple[str, str | None]:
+    """Nombre de Windows de esta PC y su IP local (la de la tarjeta que llega al servidor).
+
+    El servidor no puede verla si hay un router de por medio, y el navegador no la expone.
+    Conectar un socket UDP no envía nada: solo pregunta al sistema qué interfaz usaría.
+    """
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", socket.gethostname())[:128] or "sin-nombre"
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((urlsplit(api_url).hostname or "localhost", 80))
+            ip = s.getsockname()[0]
+    except OSError:
+        ip = None
+    return name, ip if ip and not ip.startswith("127.") else None
+
+
+def register(client: httpx.Client, api_url: str, pc_code: str) -> None:
+    """Presenta esta PC al servidor antes de medir. Se detiene si el código no le corresponde."""
+    hostname, ip = identity(api_url)
+    try:
+        r = client.post(f"{api_url}/telemetry/stations/{pc_code}/agent",
+                        json={"hostname": hostname, "ip_address": ip})
+    except httpx.HTTPError:
+        print("Aviso: no hay conexión con la API; se guardará en local y se reintentará.")
+        return
+    detail = r.json().get("detail", "") if r.headers.get("content-type", "").startswith("application/json") else ""
+    if r.status_code == 404 and str(detail).startswith("Estación no registrada"):
+        raise SystemExit(f"La estación {pc_code} no está registrada en el servidor.")
+    if r.status_code == 409:
+        raise SystemExit(f"No se inició la medición: {detail}")
+    if r.is_success:
+        print(f"Equipo {hostname} ({ip or 'IP no detectada'}) registrado como {pc_code}.")
+    else:  # servidor de una versión anterior: se mide igual, sin registrar el equipo
+        print(f"Aviso: el servidor no registró el equipo (respuesta {r.status_code}).")
+
+
 def run(args) -> None:
     server = args.mode == "server"
     pc_code = None if server else args.pc_code.upper()
@@ -133,12 +172,7 @@ def run(args) -> None:
         return
 
     if pc_code:
-        try:
-            r = sender.client.get(f"{args.api_url}/telemetry/stations/{pc_code}")
-            if r.status_code == 404:
-                raise SystemExit(f"La estación {pc_code} no está registrada en el servidor.")
-        except httpx.HTTPError:
-            print("Aviso: no hay conexión con la API; se guardará en local y se reintentará.")
+        register(sender.client, args.api_url, pc_code)
 
     sampler = Sampler(server_processes if server else browser_processes)
     sampler.sample()  # inicializa los contadores de CPU

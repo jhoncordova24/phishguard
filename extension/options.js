@@ -18,7 +18,11 @@ function serverUrl() {
 function placeholder(select, text) {
   select.replaceChildren(new Option(text, ''))
   select.disabled = true
+  field('hint').textContent = HINT
 }
+
+const HINT = 'La lista viene del panel. Las estaciones que ya usa otro equipo aparecen como «en uso».'
+let stationsById = new Map()
 
 /**
  * Llena la lista con las estaciones activas del panel, agrupadas por sede.
@@ -54,14 +58,19 @@ async function loadStations(preferred) {
     groups.get(s.branch).append(option)
   }
   for (const [branch, group] of groups) group.label = branch
+  stationsById = new Map(stations.map((s) => [s.pc_code, s]))
 
   const free = stations.filter((s) => s.mine || !s.occupied).length
   select.replaceChildren(
     new Option(free ? 'Seleccione la estación…' : 'No hay estaciones libres: pida al administrador que libere una', ''),
     ...groups.values(),
   )
-  select.disabled = false
   const mine = stations.find((s) => s.mine)?.pc_code
+  // Un equipo vinculado no cambia de código desde aquí: sus datos ya están a ese nombre.
+  select.disabled = Boolean(mine)
+  field('hint').textContent = mine
+    ? `Este equipo está vinculado a ${mine}. Para cambiarle el código, el administrador debe pulsar «Liberar» en el panel.`
+    : HINT
   const wanted = mine ?? preferred
   if (wanted && stations.some((s) => s.pc_code === wanted && (s.mine || !s.occupied))) select.value = wanted
 }
@@ -78,6 +87,14 @@ field('form').addEventListener('submit', async (event) => {
   if (!apiUrl) return say('La URL debe empezar con http:// o https://', 'warn')
   const pcCode = field('pcCode').value
   if (!pcCode) return say('Seleccione la estación de este equipo.', 'warn')
+  const chosen = stationsById.get(pcCode)
+  // Un código que ya envió datos es de una PC concreta: elegirlo en otra mezclaría sus datos.
+  if (chosen?.has_history && !chosen.mine && !confirm(
+    `${pcCode} ya tiene datos registrados de una PC.\n\n`
+    + `Elíjala SOLO si este equipo ES ${pcCode} (por ejemplo, se reinstaló la extensión). `
+    + 'Si no está seguro, pulse Cancelar y revise la etiqueta de la PC.')) {
+    return say('No se guardó. Revise el código de este equipo.', 'warn')
+  }
   say('Comprobando…', 'muted')
 
   // El servidor reserva el código para este equipo; si otro ya lo tiene, responde 409.
