@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from api.binding import release
 from api.deps import current_user, get_db, require_admin
 from api.models import Station, estacion_operativa
 from api.schemas import StationIn, StationOut
@@ -52,6 +53,15 @@ def editar(station_id: int, datos: StationIn, db: Session = Depends(get_db)):
     for campo, valor in datos.model_dump().items():
         setattr(estacion, campo, valor)
     _guardar(db, "Ya existe una estación con ese pc_code")
+    return estacion
+
+
+@router.post("/{station_id}/release", response_model=StationOut, dependencies=[Depends(require_admin)])
+def liberar(station_id: int, db: Session = Depends(get_db)):
+    """Desvincula el equipo, para reasignar el código a otra PC (p. ej. tras un cambio de equipo)."""
+    estacion = _obtener(db, station_id)
+    release(estacion)
+    db.commit()
     return estacion
 
 

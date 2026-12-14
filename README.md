@@ -223,9 +223,12 @@ Instálela **antes** de medir, para que la instalación no caiga dentro de ningu
    (en Edge: **Permitir en InPrivate**).
 5. Se abre la página de configuración (o: **Detalles → Opciones de la extensión**).
 6. **URL del microservicio:** `http://192.168.1.50:8000`
-7. **Código de estación:** elija el de **esta** PC en la lista (`PC-LYB-01`..`13`,
-   `PC-PIU-01`..`05`, `PC-GRA-01`..`03`). Dos PC no pueden usar el mismo código.
-8. Pulse **Guardar y probar**. Debe decir *“Configuración guardada. La protección está activa.”*
+7. **Código de estación:** al escribir la URL, la lista se carga desde el panel (solo estaciones
+   activas, por sede). Elija el de **esta** PC. Las que ya usa otro equipo salen como *(en uso)* y no
+   se pueden elegir; la de este equipo sale como *(este equipo)*.
+8. Pulse **Guardar y probar**. Debe decir *“Configuración guardada: este equipo es PC-…”*. Desde ese
+   momento el código queda **vinculado** a esta PC (candado) y el servidor anota su IP real; aparece
+   en **Estaciones** con *Extensión: Vinculada*. Sin conexión con el servidor no se guarda.
 9. Prueba de bloqueo (opcional, solo en ensayos, porque cuenta como intento en los indicadores):
    abra `http://paypal.com.account-verify-security.xyz/login/confirm?user=1&token=abc`. Debe salir
    **Página bloqueada por seguridad**.
@@ -403,9 +406,18 @@ Test-NetConnection 192.168.1.50 -Port 8000      # TcpTestSucceeded debe ser True
 | `ping` responde, puerto no | Firewall (2.4, Proxmox o router) o contenedor detenido: `docker compose ps` |
 | `/health` abre pero la extensión no | URL mal escrita (debe ser `http://IP:8000`, no `https`): revise **Configuración** |
 | *La estación … no está registrada* | Elija otro código o créela en el servidor |
+| *La estación … ya está vinculada a otro equipo* | Ese código lo tiene otra PC (se muestra su IP). Elija otro, o en el panel **Estaciones → Liberar** (admin) si la PC anterior se formateó o cambió |
 | Icono con `!` y *sin respuesta en 450 ms* | Red lenta o servidor saturado. La página se abre **sin análisis** |
 
 La extensión es *fail-open*: sin respuesta del servidor deja pasar la página.
+
+**Candado código ↔ equipo (extensión 1.1.0).** Cada extensión guarda un identificador aleatorio
+(no contiene datos de la PC ni del usuario). El primer equipo que usa un código libre se lo queda;
+un equipo solo tiene un código (si elige otro, el anterior se libera). Si se reinstala la extensión,
+el identificador cambia: libere el código en el panel y vuelva a elegirlo. Las extensiones 1.0.0
+siguen funcionando pero **sin candado**; actualícelas en todas las PC (carpeta nueva + **Recargar**).
+Al actualizar, la PC vincula sola su código en la primera página que abra; si otra PC ya lo tenía,
+el icono muestra `!` con el motivo y hay que elegir otro código en **Configuración**.
 
 ### 5.2 `ERR_BLOCKED_BY_CLIENT` en incógnito
 

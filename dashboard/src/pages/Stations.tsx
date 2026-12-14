@@ -1,4 +1,4 @@
-import { Lock, Pencil } from 'lucide-react'
+import { Link2, Lock, Pencil, Unlink } from 'lucide-react'
 import { useCallback, useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -71,7 +71,7 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
           <input type="checkbox" name="is_active" defaultChecked={station.is_active} /> Estación activa
         </label>
         {/* La extensión se identifica por pc_code. */}
-        <p className="text-xs text-warn sm:col-span-2">Si cambia el Código PC, actualice también la extensión instalada en ese equipo.</p>
+        <p className="text-xs text-warn sm:col-span-2">Si cambia el Código PC, vuelva a elegir la estación en la extensión de ese equipo. La IP la toma el servidor sola cuando el equipo se conecta.</p>
         <div className="flex justify-end gap-2 sm:col-span-2">
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" disabled={busy}>Guardar cambios</button>
@@ -92,6 +92,22 @@ export default function Stations() {
   const rows = data?.filter((s) => (!branch || s.branch === branch)
     && matches(query, s.pc_code, s.assigned_user, s.area, s.ip_address, s.hostname)) ?? []
   const online = rows.filter((s) => status(s)[0] === 'En línea').length
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
+
+  // Libera el código para que otro equipo pueda elegirlo (equipo cambiado, formateado o mal configurado).
+  const unlink = async (s: Station) => {
+    if (!confirm(`¿Liberar ${s.pc_code}? El equipo que la usa dejará de estar protegido hasta que vuelva a elegir una estación en la extensión.`)) return
+    setNotice('')
+    setActionError('')
+    try {
+      await api(`/stations/${s.id}/release`, 'POST')
+      setNotice(`${s.pc_code} quedó libre: ya puede elegirse desde la extensión de otro equipo.`)
+      reload()
+    } catch (err) {
+      setActionError((err as Error).message)
+    }
+  }
 
   return (
     <>
@@ -106,12 +122,13 @@ export default function Stations() {
           {BRANCHES.map((b) => <option key={b}>{b}</option>)}
         </select>
       </PageTitle>
-      <ErrorBox message={error} />
+      <ErrorBox message={error || actionError} />
+      {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
           {!rows.length && <p className="text-sm text-muted">{query ? 'Ninguna estación coincide con la búsqueda. Si está sin conexión, marque «Mostrar sin conexión».' : 'No hay estaciones conectadas para mostrar.'}</p>}
           <table className="w-full">
-            <thead><tr>{['Estado', 'Código PC', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+            <thead><tr>{['Estado', 'Código PC', 'Extensión', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((s) => {
                 const [label, dot] = status(s)
@@ -119,6 +136,11 @@ export default function Stations() {
                   <tr key={s.id} className="hover:bg-subtle">
                     <td className="td whitespace-nowrap"><span className={`mr-2 inline-block size-2 rounded-full ${dot}`} />{label}</td>
                     <td className="td font-mono whitespace-nowrap">{s.pc_code}</td>
+                    <td className="td whitespace-nowrap" title={s.claimed_at ? `Vinculada el ${dateTime(s.claimed_at)}` : 'Ningún equipo usa este código'}>
+                      {s.device_linked
+                        ? <span className="inline-flex items-center gap-1 text-good"><Link2 size={14} /> Vinculada</span>
+                        : <span className="text-muted">Libre</span>}
+                    </td>
                     <td className="td">{s.assigned_user}</td>
                     <td className="td">{s.area}</td>
                     <td className="td">{s.branch}</td>
@@ -126,7 +148,12 @@ export default function Stations() {
                     <td className="td">{s.hostname ?? '—'}</td>
                     <td className="td whitespace-nowrap">{dateTime(s.last_seen_at)}</td>
                     <td className="td">
-                      {isAdmin && <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>}
+                      {isAdmin && (
+                        <div className="flex gap-2">
+                          <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>
+                          {s.device_linked && <button className="btn !py-1" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )

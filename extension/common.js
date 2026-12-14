@@ -13,3 +13,22 @@ async function checkHealth(apiUrl, element) {
     return false
   }
 }
+
+// Identificador aleatorio de este navegador. El servidor lo usa como candado: un código, un equipo.
+// No contiene datos del equipo ni del usuario; se pierde solo si se desinstala la extensión.
+async function ensureDeviceId() {
+  const { deviceId } = await chrome.storage.local.get('deviceId')
+  if (deviceId) return deviceId
+  const nuevo = crypto.randomUUID()
+  await chrome.storage.local.set({ deviceId: nuevo })
+  return nuevo
+}
+
+// El texto de error que manda la API ("detail"), o uno genérico con el código HTTP.
+async function apiError(response) {
+  try {
+    const { detail } = await response.json()
+    if (typeof detail === 'string') return detail
+  } catch {}
+  return `la API respondió ${response.status}`
+}

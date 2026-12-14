@@ -1,13 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from api.binding import bind, client_ip, conflict, reverse_dns
 from api.deps import get_db, get_station
-from api.models import HardwareMetric, NavigationEvent
-from api.schemas import ClientTimingIn, HardwareIn
+from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station
+from api.schemas import ClaimIn, ClientTimingIn, DeviceId, HardwareIn, StationChoice
 
 router = APIRouter(prefix="/telemetry", tags=["telemetría"])
 
@@ -39,6 +40,34 @@ def hardware(datos: HardwareIn | Annotated[list[HardwareIn], Field(min_length=1,
     db.add_all(muestras)
     db.commit()
     return {"inserted": len(muestras)} if isinstance(datos, list) else {"id": muestras[0].id}
+
+
+@router.get("/stations", response_model=list[StationChoice])
+def estaciones_disponibles(device_id: DeviceId | None = None, db: Session = Depends(get_db)):
+    """Lista para la configuración de la extensión: solo las activas, marcando las ocupadas."""
+    estaciones = db.scalars(select(Station).where(Station.is_active).order_by(Station.pc_code)).all()
+    # Por sede en el orden del panel (LYB, Piura, Grau) y, dentro de cada una, por código.
+    estaciones = sorted(estaciones, key=lambda s: BRANCHES.index(s.branch) if s.branch in BRANCHES else len(BRANCHES))
+    return [StationChoice(
+        pc_code=s.pc_code, branch=s.branch,
+        occupied=s.device_id is not None and s.device_id != device_id,
+        mine=device_id is not None and s.device_id == device_id,
+    ) for s in estaciones]
+
+
+@router.post("/stations/{pc_code}/claim")
+def reclamar_estacion(pc_code: str, datos: ClaimIn, request: Request, db: Session = Depends(get_db)):
+    """La extensión reserva su código al guardar la configuración. 409 si es de otro equipo."""
+    estacion = get_station(db, pc_code.strip().upper())
+    if not estacion.is_active:
+        raise HTTPException(409, f"La estación {estacion.pc_code} está desactivada en el panel.")
+    if not bind(db, estacion, datos.device_id):
+        raise conflict(estacion)
+    estacion.ip_address = client_ip(request) or estacion.ip_address
+    estacion.hostname = reverse_dns(estacion.ip_address) or estacion.hostname
+    db.commit()
+    return {"pc_code": estacion.pc_code, "branch": estacion.branch,
+            "ip_address": estacion.ip_address, "hostname": estacion.hostname}
 
 
 @router.get("/stations/{pc_code}")

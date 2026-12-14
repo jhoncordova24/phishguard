@@ -1,4 +1,5 @@
 // Service worker: mantiene la regla de interceptación, las excepciones temporales y los contadores.
+importScripts('common.js') // ensureDeviceId
 
 const REDIRECT_RULE = 1
 const EXCLUDE_RULE = 2
@@ -110,6 +111,8 @@ async function record({ outcome, error }) {
 }
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  // También al actualizar desde 1.0: el equipo queda identificado y su código se vincula solo.
+  await serial(ensureDeviceId)
   await serial(syncInterception)
   if (reason === 'install') chrome.runtime.openOptionsPage()
 })

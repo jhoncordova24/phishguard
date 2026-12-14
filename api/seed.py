@@ -95,11 +95,12 @@ def sync_whitelist(db: Session) -> list[str]:
 if __name__ == "__main__":  # python -m api.seed --sync-whitelist
     import sys
 
-    from api.database import Base, build_engine, build_session_factory
+    from api.database import Base, build_engine, build_session_factory, migrate
 
     if sys.argv[1:] != ["--sync-whitelist"]:
         sys.exit("Uso: python -m api.seed --sync-whitelist")
     motor = build_engine(Settings().db_path)
     Base.metadata.create_all(motor)
+    migrate(motor)
     with build_session_factory(motor)() as sesion:
         print("Dominios agregados:", ", ".join(sync_whitelist(sesion)) or "ninguno")

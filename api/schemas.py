@@ -13,6 +13,8 @@ AuditStatus = Literal["pending", "verified_ok", "confirmed_fn", "confirmed_fp"]
 Millis = Annotated[float, Field(ge=0, le=600_000, allow_inf_nan=False)]
 PcCode = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True,
                                           pattern=r"^[A-Za-z0-9_\-]{1,32}$")]
+# Lo genera la extensión al instalarse (crypto.randomUUID) y lo guarda en el equipo.
+DeviceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9\-]{16,64}$")]
 # Las fechas se guardan en UTC; al responder se marca la zona explícitamente.
 UtcDatetime = Annotated[datetime, PlainSerializer(
     lambda d: d.replace(tzinfo=timezone.utc).isoformat(), return_type=str)]
@@ -42,6 +44,8 @@ class TokenOut(BaseModel):
 class PredictIn(BaseModel):
     url: str = Field(min_length=1, max_length=8192)
     pc_code: PcCode
+    # Opcional para no romper extensiones antiguas; con él se aplica el candado código-equipo.
+    device_id: DeviceId | None = None
     ip_address: str | None = Field(default=None, max_length=45)
     t_ext_ms: Millis | None = None
 
@@ -98,6 +102,20 @@ class StationOut(StationIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
     last_seen_at: UtcDatetime | None
+    device_linked: bool = False  # el identificador del equipo no se expone, solo si existe
+    claimed_at: UtcDatetime | None = None
+
+
+class ClaimIn(BaseModel):
+    device_id: DeviceId
+
+
+class StationChoice(BaseModel):
+    """Lo que ve la extensión al elegir su código: sin IP, trabajador ni identificadores."""
+    pc_code: str
+    branch: str
+    occupied: bool  # vinculada a OTRO equipo
+    mine: bool      # vinculada a este equipo
 
 
 class WhitelistIn(BaseModel):

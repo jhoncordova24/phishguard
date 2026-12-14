@@ -87,6 +87,12 @@ export interface StationIn {
   hostname: string | null
   is_active: boolean
 }
-export interface Station extends StationIn { id: number; last_seen_at: string | null }
+export interface Station extends StationIn {
+  id: number
+  last_seen_at: string | null
+  /** Una extensión ya tomó este código; otro equipo no puede usarlo hasta liberarlo. */
+  device_linked: boolean
+  claimed_at: string | null
+}
 
 export interface WhitelistItem { id: number; domain: string; description: string; added_by: string; created_at: string }

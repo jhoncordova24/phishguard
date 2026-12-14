@@ -48,3 +48,4 @@ dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .actions p { margin: 0; font-size: 13px; }
 @media (max-width: 480px) { .card { padding: 22px; } dl div { grid-template-columns: 1fr; gap: 2px; } }
+.hint { margin: 6px 0 0; font-size: 12px; }

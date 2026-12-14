@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.config import Settings
-from api.database import Base, build_engine, build_session_factory
+from api.database import Base, build_engine, build_session_factory, migrate
 from api.ml_service import MLService
 from api.routers import auth, dashboard, events, predict, stations, system, telemetry, whitelist
 from api.seed import seed_database
@@ -26,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.resolve_jwt_secret()
         engine = build_engine(settings.db_path)
         Base.metadata.create_all(engine)
+        migrate(engine)
         app.state.settings = settings
         app.state.session_factory = build_session_factory(engine)
         with app.state.session_factory() as db:

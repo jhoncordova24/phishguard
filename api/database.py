@@ -32,3 +32,19 @@ def build_engine(db_path: Path) -> Engine:
 
 def build_session_factory(engine: Engine) -> sessionmaker:
     return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+# Columnas agregadas después de la primera versión. create_all no altera tablas existentes,
+# así que una base ya desplegada las recibe aquí, sin perder datos.
+_COLUMNAS_NUEVAS = {
+    "stations": {"device_id": "VARCHAR(64)", "claimed_at": "DATETIME"},
+}
+
+
+def migrate(engine: Engine) -> None:
+    with engine.begin() as conexion:
+        for tabla, columnas in _COLUMNAS_NUEVAS.items():
+            existentes = {fila[1] for fila in conexion.exec_driver_sql(f"PRAGMA table_info({tabla})")}
+            for nombre, tipo in columnas.items():
+                if nombre not in existentes:
+                    conexion.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {tipo}")

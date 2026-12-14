@@ -49,6 +49,13 @@ class Station(Base):
     hostname: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_seen_at: Mapped[datetime | None]
+    # Identificador aleatorio de la extensión que tiene este código: un código, un equipo.
+    device_id: Mapped[str | None] = mapped_column(String(64))
+    claimed_at: Mapped[datetime | None]
+
+    @property
+    def device_linked(self) -> bool:
+        return self.device_id is not None
 
 
 class WhitelistDomain(Base):
@@ -105,8 +112,9 @@ class HardwareMetric(Base):
 
 
 def estacion_operativa():
-    """Filtro SQL: la estación dio señales alguna vez (conexión, eventos o muestras)."""
+    """Filtro SQL: la estación dio señales alguna vez (extensión vinculada, conexión, eventos o muestras)."""
     return or_(
+        Station.device_id.is_not(None),
         Station.last_seen_at.is_not(None),
         exists().where(NavigationEvent.station_id == Station.id),
         exists().where(HardwareMetric.station_id == Station.id),

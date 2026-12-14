@@ -26,7 +26,7 @@ async function main() {
   if (window.top !== window || !/^https?:\/\//i.test(target)) return show('Dirección no válida.')
   document.getElementById('url').textContent = target
 
-  const { apiUrl, pcCode } = await chrome.storage.local.get(['apiUrl', 'pcCode'])
+  const { apiUrl, pcCode, deviceId } = await chrome.storage.local.get(['apiUrl', 'pcCode', 'deviceId'])
   const tabId = (await chrome.tabs.getCurrent())?.id ?? -1
 
   let verdict
@@ -36,10 +36,11 @@ async function main() {
     const response = await fetch(`${apiUrl}/predict`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: target, pc_code: pcCode }),
+      body: JSON.stringify({ url: target, pc_code: pcCode, device_id: deviceId }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    if (!response.ok) throw new Error(`la API respondió ${response.status}`)
+    // 409: este código ya lo usa otro equipo. Se avisa con "!" y el motivo exacto en el popup.
+    if (!response.ok) throw new Error(await apiError(response))
     verdict = await response.json()
     if (!['allowed', 'blocked', 'whitelisted'].includes(verdict.action)) throw new Error('respuesta desconocida')
     tCom = performance.now() - start

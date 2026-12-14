@@ -345,6 +345,102 @@ def test_crud_estaciones_y_roles(client, auth):
     assert client.post("/stations", headers=auditor, json=nueva).status_code == 403
 
 
+
+# --- Candado código-equipo -----------------------------------------------------
+
+EQUIPO_A = "11111111-1111-4111-8111-111111111111"
+EQUIPO_B = "22222222-2222-4222-8222-222222222222"
+
+
+def reclamar(client, pc, equipo):
+    return client.post(f"/telemetry/stations/{pc}/claim", json={"device_id": equipo})
+
+
+def estacion_por_codigo(client, auth, pc):
+    return next(s for s in client.get("/stations", headers=auth).json() if s["pc_code"] == pc)
+
+
+def test_un_codigo_solo_para_un_equipo(client, auth):
+    r = reclamar(client, "pc-lyb-03", EQUIPO_A)
+    assert r.status_code == 200 and r.json()["pc_code"] == "PC-LYB-03"
+    assert reclamar(client, "PC-LYB-03", EQUIPO_A).status_code == 200  # el mismo equipo, otra vez
+    r = reclamar(client, "PC-LYB-03", EQUIPO_B)
+    assert r.status_code == 409 and "vinculada a otro equipo" in r.json()["detail"]
+    estacion = estacion_por_codigo(client, auth, "PC-LYB-03")
+    assert estacion["device_linked"] and estacion["claimed_at"]
+    assert estacion["ip_address"] == "testclient"  # la IP la toma el servidor de la conexión
+    assert "device_id" not in estacion  # el identificador del equipo no sale de la API
+    conectadas = client.get("/stations", params={"connected": True}, headers=auth).json()
+    assert "PC-LYB-03" in {s["pc_code"] for s in conectadas}  # recién configurada ya sale en el panel
+
+
+def test_un_equipo_solo_tiene_un_codigo(client):
+    assert reclamar(client, "PC-LYB-01", EQUIPO_A).status_code == 200
+    assert reclamar(client, "PC-LYB-04", EQUIPO_A).status_code == 200  # se mudó de código
+    assert reclamar(client, "PC-LYB-01", EQUIPO_B).status_code == 200  # el anterior quedó libre
+
+
+def test_reclamar_estacion_desactivada_o_inexistente(client, auth):
+    client.put(f"/stations/{estacion_por_codigo(client, auth, 'PC-GRA-03')['id']}", headers=auth,
+               json={"pc_code": "PC-GRA-03", "branch": "Tienda Grau", "is_active": False})
+    assert reclamar(client, "PC-GRA-03", EQUIPO_A).status_code == 409
+    assert reclamar(client, "PC-NOEXISTE", EQUIPO_A).status_code == 404
+    assert reclamar(client, "PC-LYB-01", "corto").status_code == 422
+
+
+def test_lista_de_estaciones_para_la_extension(client, auth):
+    reclamar(client, "PC-LYB-01", EQUIPO_A)
+    reclamar(client, "PC-LYB-02", EQUIPO_B)
+    client.put(f"/stations/{estacion_por_codigo(client, auth, 'PC-GRA-03')['id']}", headers=auth,
+               json={"pc_code": "PC-GRA-03", "branch": "Tienda Grau", "is_active": False})
+
+    lista = client.get("/telemetry/stations", params={"device_id": EQUIPO_A}).json()
+    por_codigo = {e["pc_code"]: e for e in lista}
+    assert len(lista) == 20 and "PC-GRA-03" not in por_codigo  # sin las desactivadas
+    assert lista[0]["pc_code"] == "PC-LYB-01" and lista[-1]["pc_code"] == "PC-GRA-02"  # orden del panel
+    assert por_codigo["PC-LYB-01"] == {"pc_code": "PC-LYB-01", "branch": "Oficinas LYB",
+                                       "occupied": False, "mine": True}
+    assert por_codigo["PC-LYB-02"]["occupied"] and not por_codigo["PC-LYB-02"]["mine"]
+    assert set(lista[0]) == {"pc_code", "branch", "occupied", "mine"}  # nada de IP ni trabajador
+
+    sin_equipo = client.get("/telemetry/stations").json()
+    assert sum(e["occupied"] for e in sin_equipo) == 2 and not any(e["mine"] for e in sin_equipo)
+    assert client.get("/telemetry/stations", params={"device_id": "x"}).status_code == 422
+
+
+def test_predict_respeta_el_candado(client):
+    url = "https://www.google.com"
+    analizar(client, url, pc="PC-LYB-05", device_id=EQUIPO_A)  # una estación libre se vincula sola
+    r = client.post("/predict", json={"url": url, "pc_code": "PC-LYB-05", "device_id": EQUIPO_B})
+    assert r.status_code == 409
+    analizar(client, url, pc="PC-LYB-05")  # extensión antigua, sin device_id: sigue funcionando
+    assert reclamar(client, "PC-LYB-05", EQUIPO_B).status_code == 409
+
+
+def test_admin_libera_la_estacion(client, auth):
+    reclamar(client, "PC-LYB-06", EQUIPO_A)
+    estacion = estacion_por_codigo(client, auth, "PC-LYB-06")
+    assert client.post(f"/stations/{estacion['id']}/release").status_code == 401
+    r = client.post(f"/stations/{estacion['id']}/release", headers=auth)
+    assert r.status_code == 200 and not r.json()["device_linked"] and r.json()["claimed_at"] is None
+    assert reclamar(client, "PC-LYB-06", EQUIPO_B).status_code == 200
+
+
+def test_migracion_agrega_columnas_a_una_base_antigua(settings):
+    import sqlite3
+
+    with TestClient(create_app(settings)):
+        pass
+    with sqlite3.connect(settings.db_path) as conexion:  # simula la base de la versión anterior
+        conexion.execute("ALTER TABLE stations DROP COLUMN device_id")
+        conexion.execute("ALTER TABLE stations DROP COLUMN claimed_at")
+    with TestClient(create_app(settings)) as c:
+        with c.app.state.session_factory() as db:
+            columnas = {fila[1] for fila in db.execute(text("PRAGMA table_info(stations)"))}
+            assert {"device_id", "claimed_at"} <= columnas
+            assert db.execute(text("SELECT COUNT(*) FROM stations")).scalar() == 21
+        assert reclamar(c, "PC-LYB-01", EQUIPO_A).status_code == 200
+
 # --- CORS --------------------------------------------------------------------
 
 @pytest.mark.parametrize("origen, permitido", [
