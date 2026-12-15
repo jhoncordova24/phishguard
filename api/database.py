@@ -43,6 +43,7 @@ _COLUMNAS_NUEVAS = {
                  "remote_paused": "BOOLEAN NOT NULL DEFAULT 0", "remote_paused_at": "DATETIME",
                  "remote_paused_by": "VARCHAR(64)"},
     "navigation_events": {"device_id": "VARCHAR(64)"},
+    "measurement_runs": {"station_codes": "TEXT"},
 }
 
 

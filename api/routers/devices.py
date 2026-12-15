@@ -35,7 +35,7 @@ def _equipo(s: Station, ahora, run) -> dict:
     vista = max((t for t in (s.schedule_seen_at, s.last_seen_at) if t), default=None)
     viva = bool(vista and ahora - vista < EXTENSION_VIVA)
     agente_vivo = bool(s.agent_seen_at and ahora - s.agent_seen_at < AGENTE_VIVO)
-    en_medicion = bool(run and run.start_at - PAUSA_PREVIA <= ahora < run.basal_end
+    en_medicion = bool(run and run.incluye(s.pc_code) and run.start_at - PAUSA_PREVIA <= ahora < run.basal_end
                        and s.schedule_seen_at and s.schedule_seen_at >= run.created_at)
     if not s.device_id:
         extension = "no_instalada"

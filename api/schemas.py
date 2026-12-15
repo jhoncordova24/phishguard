@@ -124,6 +124,9 @@ class MeasurementIn(BaseModel):
     start_at: AwareDatetime
     basal_minutes: int = Field(30, ge=1, le=60)
     operacion_minutes: int = Field(60, ge=1, le=180)
+    # Solo estas PC (para una prueba); sin lista, participan todas.
+    stations: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_\-]{1,32}$")]] | None = \
+        Field(None, min_length=1, max_length=100)
 
     @field_validator("start_at")
     @classmethod
@@ -142,6 +145,7 @@ class MeasurementOut(BaseModel):
     created_by: str
     created_at: UtcDatetime
     cancelled_at: UtcDatetime | None
+    stations: list[str] | None = None
     status: str = ""
 
 

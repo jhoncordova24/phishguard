@@ -35,6 +35,12 @@ def hardware(datos: HardwareIn | Annotated[list[HardwareIn], Field(min_length=1,
     """Acepta una muestra o un lote. El lote es atómico: se guarda completo o nada."""
     lote = datos if isinstance(datos, list) else [datos]
     estaciones = {c: get_station(db, c).id for c in {m.pc_code for m in lote if m.pc_code}}
+    # Prueba con algunas PC: las demás no participan y sus agentes no deben sumar muestras.
+    run = proxima(db)
+    if run and run.station_codes and run.start_at <= utcnow() < run.end_at:
+        lote = [m for m in lote if run.incluye(m.pc_code.upper() if m.pc_code else None)]
+        if not lote:
+            return {"inserted": 0} if isinstance(datos, list) else {"id": None}
     muestras = [HardwareMetric(station_id=estaciones.get(m.pc_code),
                                **m.model_dump(exclude={"pc_code"}, exclude_none=True))
                 for m in lote]
@@ -64,6 +70,8 @@ def programacion(request: Request, device_id: DeviceId | None = None,
     if agent == "server":
         request.app.state.server_agent_seen_at = ahora
     run = proxima(db)
+    if run and estacion and not run.incluye(estacion.pc_code):
+        run = None  # prueba con otras PC: esta extensión no se pausa
     return ScheduleOut(server_time=ahora, run=salida(run) if run else None,
                        paused=bool(estacion and estacion.remote_paused))
 

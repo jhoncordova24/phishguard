@@ -4,10 +4,11 @@ A la hora programada las extensiones se pausan solas (no interceptan ni se ejecu
 basal y se reanudan para la operación. Los agentes de monitoreo siguen las mismas horas.
 """
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from api.deps import current_user, get_db, require_admin
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/measurements", tags=["mediciones"], dependencies=[De
 
 # Un agente avisa cada minuto; si lleva más de 5 sin avisar, no está listo.
 AGENTE_ACTIVO = timedelta(minutes=5)
+log = logging.getLogger("phishguard.measurements")
 MAX_ANTICIPACION = timedelta(days=30)
 
 
@@ -64,8 +66,16 @@ def programar(datos: MeasurementIn, request: Request, db: Session = Depends(get_
                                  "para que todas las extensiones reciban la programación.")
     if datos.start_at > ahora + MAX_ANTICIPACION:
         raise HTTPException(422, "Programe dentro de los próximos 30 días.")
+    codigos = None
+    if datos.stations:
+        pedidas = {c.upper() for c in datos.stations}
+        existen = set(db.scalars(select(Station.pc_code).where(Station.pc_code.in_(pedidas), Station.is_active)))
+        if faltan := sorted(pedidas - existen):
+            raise HTTPException(422, f"Estaciones no registradas o desactivadas: {', '.join(faltan)}")
+        codigos = ",".join(sorted(pedidas))
     nueva = MeasurementRun(start_at=datos.start_at, basal_minutes=datos.basal_minutes,
-                           operacion_minutes=datos.operacion_minutes, created_by=usuario.username)
+                           operacion_minutes=datos.operacion_minutes, created_by=usuario.username,
+                           station_codes=codigos)
     # Dos mediciones superpuestas mezclarían sus fases.
     for otra in db.scalars(select(MeasurementRun).where(MeasurementRun.cancelled_at.is_(None))):
         if otra.end_at > ahora and otra.start_at < nueva.end_at and nueva.start_at < otra.end_at:
@@ -85,6 +95,23 @@ def cancelar(run_id: int, db: Session = Depends(get_db)):
     return salida(run)
 
 
+@router.delete("/{run_id}")
+def eliminar(run_id: int, db: Session = Depends(get_db), usuario=Depends(require_admin)):
+    """Borra una medición de prueba y todas las muestras de CPU y RAM tomadas en su horario.
+
+    Se usa para que una prueba no se mezcle con la medición real. No toca eventos ni latencias.
+    """
+    run = _obtener(db, run_id)
+    if run.estado(utcnow()) in ("programada", "basal", "operacion"):
+        raise HTTPException(409, "La medición sigue activa: cancélela primero.")
+    borradas = db.execute(delete(HardwareMetric).where(
+        HardwareMetric.recorded_at >= run.start_at, HardwareMetric.recorded_at < run.end_at)).rowcount
+    db.delete(run)
+    db.commit()
+    log.warning("%s eliminó la medición #%s y %s muestras", usuario.username, run_id, borradas)
+    return {"deleted_samples": borradas}
+
+
 @router.get("/{run_id}/status")
 def estado(run_id: int, request: Request, db: Session = Depends(get_db)):
     """Preparación y avance por estación: lo que el administrador revisa sin ir a cada PC."""
@@ -99,8 +126,8 @@ def estado(run_id: int, request: Request, db: Session = Depends(get_db)):
         select(NavigationEvent.station_id, func.count())
         .where(NavigationEvent.created_at >= run.start_at, NavigationEvent.created_at < run.basal_end)
         .group_by(NavigationEvent.station_id)).all())
-    estaciones = db.scalars(select(Station).where(Station.is_active, estacion_operativa())
-                            .order_by(Station.pc_code))
+    estaciones = [s for s in db.scalars(select(Station).where(Station.is_active, estacion_operativa())
+                                        .order_by(Station.pc_code)) if run.incluye(s.pc_code)]
     visto_servidor = getattr(request.app.state, "server_agent_seen_at", None)
     return {
         "run": salida(run),

@@ -239,6 +239,11 @@ Cada medición:
 4. Analice en **Rendimiento** filtrando por la fecha de la medición. Si hay que repetir, cancele y
    programe otra; las muestras quedan con su hora y se separan por fecha.
 
+**Prueba con una sola PC:** en *PCs* elija **Solo algunas (prueba)** y marque las PCs. Solo esas se
+pausan; las demás siguen protegidas y las muestras de sus agentes no se guardan durante la prueba.
+Al terminar (o tras cancelarla), **Eliminar medición y sus muestras** borra la prueba y todas las
+muestras de CPU y RAM de ese horario, para que no se mezclen con la medición real.
+
 El procedimiento manual de 3.1 a 3.4 sigue disponible.
 
 ### 3.0.1 Página Equipos: estado en vivo y pausa por PC

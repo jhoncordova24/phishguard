@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String, exists, or_
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String, Text, exists, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from api.database import Base
@@ -125,6 +125,16 @@ class MeasurementRun(Base):
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     cancelled_at: Mapped[datetime | None]
+    # Códigos de PC separados por comas, solo para una prueba con algunas PC; None = todas.
+    station_codes: Mapped[str | None] = mapped_column(Text)
+
+    @property
+    def stations(self) -> list[str] | None:
+        return self.station_codes.split(",") if self.station_codes else None
+
+    def incluye(self, pc_code: str | None) -> bool:
+        """Si la PC participa. El servidor (sin código) siempre mide."""
+        return pc_code is None or self.station_codes is None or pc_code in self.stations
 
     @property
     def basal_end(self) -> datetime:

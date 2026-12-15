@@ -110,6 +110,8 @@ export interface Measurement {
   created_by: string
   created_at: string
   cancelled_at: string | null
+  /** Solo estas PC (prueba); null = todas. */
+  stations: string[] | null
   status: MeasurementStatus
 }
 export interface MeasurementStation {

@@ -670,3 +670,38 @@ def test_equipos_sin_senal_y_en_pausa_por_medicion(client, auth):
         db.commit()
     fila = next(e for e in client.get("/devices", headers=auth).json() if e["pc_code"] == "PC-LYB-02")
     assert fila["extension"] == "medicion"
+
+
+def test_prueba_con_una_sola_pc_y_borrarla(client, auth):
+    reclamar(client, "PC-LYB-02", EQUIPO_A)
+    reclamar(client, "PC-LYB-01", EQUIPO_B)
+    inicio = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+    malo = client.post("/measurements", headers=auth, json={"start_at": inicio, "stations": ["PC-NOEXISTE"]})
+    assert malo.status_code == 422 and "PC-NOEXISTE" in malo.json()["detail"]
+    run = client.post("/measurements", headers=auth, json={
+        "start_at": inicio, "basal_minutes": 5, "operacion_minutes": 5, "stations": ["pc-lyb-02"]}).json()
+    assert run["stations"] == ["PC-LYB-02"]
+
+    # Solo la extensión elegida recibe la medición (y se pausa); los agentes la reciben siempre.
+    leer = lambda equipo: client.get("/telemetry/schedule", params={"device_id": equipo}).json()["run"]  # noqa: E731
+    assert leer(EQUIPO_A)["id"] == run["id"] and leer(EQUIPO_B) is None
+    assert client.get("/telemetry/schedule").json()["run"]["id"] == run["id"]
+    filas = client.get(f"/measurements/{run['id']}/status", headers=auth).json()["stations"]
+    assert [f["pc_code"] for f in filas] == ["PC-LYB-02"]
+
+    # Ya en la basal: las muestras de otras PC no cuentan; las de la elegida y el servidor sí.
+    with client.app.state.session_factory() as db:
+        db.execute(text("UPDATE measurement_runs SET start_at = :t"),
+                   {"t": (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S.%f")})
+        db.commit()
+    muestra = lambda pc, tipo="endpoint": {"source_type": tipo, "phase": "basal", "pc_code": pc,  # noqa: E731
+                                           "cpu_pct": 0, "ram_mb": 0}
+    r = client.post("/telemetry/hardware", json=[muestra("PC-LYB-01"), muestra("PC-LYB-02"), muestra(None, "server")])
+    assert r.json()["inserted"] == 2
+    assert client.delete(f"/measurements/{run['id']}", headers=auth).status_code == 409  # sigue activa
+
+    assert client.post(f"/measurements/{run['id']}/cancel", headers=auth).status_code == 200
+    assert client.delete(f"/measurements/{run['id']}", headers=auth).json() == {"deleted_samples": 2}
+    assert client.get("/measurements", headers=auth).json() == []
+    with client.app.state.session_factory() as db:
+        assert db.execute(text("SELECT count(*) FROM hardware_metrics")).scalar() == 0

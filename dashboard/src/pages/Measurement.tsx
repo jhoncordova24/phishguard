@@ -1,11 +1,11 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, Lock, Server, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, Lock, Server, Trash2, XCircle } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { ErrorBox, Loading, PageTitle } from '../components/ui'
 import { dateTime, num } from '../format'
 import { useApi } from '../hooks'
-import type { Measurement, MeasurementProgress, MeasurementStation, MeasurementStatus } from '../types'
+import type { Device, Measurement, MeasurementProgress, MeasurementStation, MeasurementStatus } from '../types'
 
 const MIN_VERSION = [1, 3, 0] // primera versión de la extensión que se pausa sola
 
@@ -48,6 +48,10 @@ const Yes = ({ ok, yes, no }: { ok: boolean; yes: string; no: string }) => ok
 function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [scope, setScope] = useState<'todas' | 'algunas'>('todas')
+  const [picked, setPicked] = useState<string[]>([])
+  const { data: devices } = useApi<Device[]>('/devices')
+  const codes = devices?.filter((d) => d.extension !== 'no_instalada').map((d) => d.pc_code) ?? []
   const suggested = new Date(Date.now() + 35 * 60_000)
   suggested.setMinutes(Math.ceil(suggested.getMinutes() / 5) * 5, 0, 0)
 
@@ -58,12 +62,15 @@ function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
     const basal = Number(f.get('basal'))
     const operacion = Number(f.get('operacion'))
     const until = new Date(start.getTime() + (basal + operacion) * 60_000)
-    if (!confirm(`¿Programar la medición?\n\nBasal: ${dateTime(start.toISOString())} (${basal} min)\nTermina: ${dateTime(until.toISOString())}\n\nDurante la basal PhishGuard se pausa solo en todas las PCs. Avise a los usuarios que tengan Chrome abierto sin navegar.`)) return
+    if (scope === 'algunas' && !picked.length) { setError('Elija al menos una PC.'); return }
+    const quienes = scope === 'todas' ? 'todas las PCs' : picked.join(', ')
+    if (!confirm(`¿Programar la medición?\n\nPCs: ${quienes}\nBasal: ${dateTime(start.toISOString())} (${basal} min)\nTermina: ${dateTime(until.toISOString())}\n\nDurante la basal PhishGuard se pausa solo en ${quienes}. Avise a los usuarios que tengan Chrome abierto sin navegar.`)) return
     setBusy(true)
     setError('')
     try {
       onCreated(await api<Measurement>('/measurements', 'POST', {
         start_at: start.toISOString(), basal_minutes: basal, operacion_minutes: operacion,
+        stations: scope === 'todas' ? null : picked,
       }))
     } catch (err) {
       setError((err as Error).message)
@@ -85,7 +92,26 @@ function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
         <label className="text-sm text-ink">Operación (min)
           <input name="operacion" type="number" min={1} max={180} required className="input mt-1 block w-24" defaultValue={60} />
         </label>
+        <label className="text-sm text-ink">PCs
+          <select className="input mt-1 block" value={scope} onChange={(e) => setScope(e.target.value as 'todas' | 'algunas')}>
+            <option value="todas">Todas (medición real)</option>
+            <option value="algunas">Solo algunas (prueba)</option>
+          </select>
+        </label>
         <button className="btn btn-primary" disabled={busy}>Programar</button>
+        {scope === 'algunas' && (
+          <fieldset className="w-full">
+            <legend className="mb-1 text-sm text-ink">Elija las PCs de la prueba (las demás siguen protegidas y sus muestras no se guardan):</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {codes.map((c) => (
+                <label key={c} className="flex items-center gap-1 font-mono text-sm">
+                  <input type="checkbox" checked={picked.includes(c)}
+                    onChange={(e) => setPicked(e.target.checked ? [...picked, c] : picked.filter((x) => x !== c))} /> {c}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </form>
       <p className="mt-3 text-xs text-muted">
         Prográmela con al menos 10 minutos de anticipación: cada extensión consulta el servidor cada 2 minutos.
@@ -96,7 +122,7 @@ function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
   )
 }
 
-function Progress({ runId, isAdmin, onChanged }: { runId: number; isAdmin: boolean; onChanged: () => void }) {
+function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isAdmin: boolean; onChanged: () => void; onDeleted: (msg: string) => void }) {
   const { data, error, reload } = useApi<MeasurementProgress>(`/measurements/${runId}/status`, 15_000)
   const [actionError, setActionError] = useState('')
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />
@@ -115,15 +141,27 @@ function Progress({ runId, isAdmin, onChanged }: { runId: number; isAdmin: boole
     }
   }
 
+  const remove = async () => {
+    if (!confirm(`¿Eliminar la medición #${run.id} y TODAS las muestras de CPU y RAM tomadas entre ${dateTime(run.start_at)} y ${dateTime(run.end_at)}?\n\nÚselo solo para pruebas: no se puede deshacer. No borra eventos, latencias ni estaciones.`)) return
+    try {
+      const r = await api<{ deleted_samples: number }>(`/measurements/${run.id}`, 'DELETE')
+      onDeleted(`Medición #${run.id} eliminada junto con ${r.deleted_samples} muestras.`)
+    } catch (err) {
+      setActionError((err as Error).message)
+    }
+  }
+
   return (
     <section className="card mb-6 overflow-x-auto">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="font-semibold">Medición #{run.id}</h2>
         <Badge status={run.status} />
+        {run.stations && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-xs font-medium text-warn">Prueba: {run.stations.join(', ')}</span>}
         <span className="text-sm text-muted">
           Basal {dateTime(run.start_at)} → {dateTime(run.basal_end)} · Operación hasta {dateTime(run.end_at)}
         </span>
         {isAdmin && LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={cancel}>Cancelar medición</button>}
+        {isAdmin && !LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={remove}><Trash2 size={14} /> Eliminar medición y sus muestras</button>}
       </div>
       <ErrorBox message={actionError} />
       {run.status !== 'cancelada' && (
@@ -181,6 +219,7 @@ export default function MeasurementPage() {
   const { isAdmin } = useAuth()
   const { data, error, reload } = useApi<Measurement[]>('/measurements', 30_000)
   const [selected, setSelected] = useState<number | null>(null)
+  const [notice, setNotice] = useState('')
   const current = data?.find((m) => LIVE.includes(m.status)) ?? data?.[0]
   const shown = selected ?? current?.id
 
@@ -190,16 +229,18 @@ export default function MeasurementPage() {
         {!isAdmin && <span className="flex items-center gap-1 text-xs text-warn"><Lock size={14} /> Solo lectura (auditor)</span>}
       </PageTitle>
       <ErrorBox message={error} />
-      {isAdmin && <ScheduleForm onCreated={(m) => { setSelected(m.id); reload() }} />}
+      {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
+      {isAdmin && <ScheduleForm onCreated={(m) => { setSelected(m.id); setNotice(''); reload() }} />}
       {!data ? !error && <Loading /> : (
         <>
-          {shown != null && <Progress key={shown} runId={shown} isAdmin={isAdmin} onChanged={reload} />}
+          {shown != null && <Progress key={shown} runId={shown} isAdmin={isAdmin} onChanged={reload}
+            onDeleted={(msg) => { setNotice(msg); setSelected(null); reload() }} />}
           <section className="card overflow-x-auto">
             <h2 className="mb-3 font-semibold">Historial</h2>
             {!data.length && <p className="text-sm text-muted">Aún no se ha programado ninguna medición.</p>}
             {data.length > 0 && (
               <table className="w-full">
-                <thead><tr>{['#', 'Inicio basal', 'Basal', 'Operación', 'Fin', 'Estado', 'Programada por', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+                <thead><tr>{['#', 'Inicio basal', 'Basal', 'Operación', 'Fin', 'PCs', 'Estado', 'Programada por', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
                 <tbody>
                   {data.map((m) => (
                     <tr key={m.id} className={`hover:bg-subtle ${m.id === shown ? 'bg-subtle' : ''}`}>
@@ -208,6 +249,7 @@ export default function MeasurementPage() {
                       <td className="td">{m.basal_minutes} min</td>
                       <td className="td">{m.operacion_minutes} min</td>
                       <td className="td whitespace-nowrap">{dateTime(m.end_at)}</td>
+                      <td className="td">{m.stations ? <span className="text-warn">Prueba: {m.stations.join(', ')}</span> : 'Todas'}</td>
                       <td className="td"><Badge status={m.status} /></td>
                       <td className="td">{m.created_by}</td>
                       <td className="td">{m.id !== shown && <button className="btn !py-1" onClick={() => setSelected(m.id)}>Ver avance</button>}</td>
