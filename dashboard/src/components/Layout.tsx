@@ -1,4 +1,4 @@
-import { FileSearch, Gauge, LayoutDashboard, LogOut, Monitor } from 'lucide-react'
+import { CalendarClock, FileSearch, Gauge, LayoutDashboard, LogOut, Monitor, MonitorCheck } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Logo, ThemeToggle } from './Brand'
@@ -6,7 +6,9 @@ import Notifications from './Notifications'
 
 const NAV = [
   { to: '/', label: 'Resumen', Icon: LayoutDashboard },
+  { to: '/equipos', label: 'Equipos', Icon: MonitorCheck },
   { to: '/desempeno', label: 'Rendimiento', Icon: Gauge },
+  { to: '/medicion', label: 'Medición', Icon: CalendarClock },
   { to: '/estaciones', label: 'Estaciones', Icon: Monitor },
   { to: '/auditoria', label: 'Auditoría', Icon: FileSearch },
 ]

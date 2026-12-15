@@ -184,6 +184,79 @@ Se mide **ΔCPU = promedio en operación − promedio basal**, y lo mismo para l
 una muestra por segundo: **30 min de fase basal** y luego **60 min de operación**, en una sola
 ejecución. Cambia de fase solo y lo anuncia con un pitido.
 
+### 3.0 Medición programada desde el panel (recomendada)
+
+En lugar de ir PC por PC a apagar y encender la extensión, el administrador programa la medición
+en el panel y todas las estaciones siguen **las mismas horas**:
+
+- **Basal:** cada extensión (versión **1.3.0** o superior) se pausa sola 2 minutos antes del inicio;
+  su ícono muestra **II** en gris. Equivale a la extensión desactivada. El navegador debe quedar
+  **abierto y sin navegar** (sin pestañas en carga), como pide el protocolo de la tesis.
+- **Operación:** la extensión vuelve sola al terminar la basal y el trabajador usa la PC con normalidad.
+- **Agente de monitoreo:** queda instalado en segundo plano y mide solo en esas horas. Se mide también
+  el servidor.
+
+Instalación (una sola vez):
+
+1. **Servidor** (agente del servidor como servicio):
+
+   ```bash
+   cd /opt/phishguard
+   .venv/bin/pip install psutil==7.2.2 httpx==0.28.1
+   sudo tee /etc/systemd/system/phishguard-medicion.service >/dev/null <<'UNIT'
+   [Unit]
+   Description=PhishGuard - agente de medicion programada (servidor)
+   After=phishguard-api.service
+
+   [Service]
+   WorkingDirectory=/opt/phishguard
+   ExecStart=/opt/phishguard/.venv/bin/python analysis/monitor_agent.py --programada --mode server --api-url http://localhost:8000
+   Restart=always
+   RestartSec=30
+
+   [Install]
+   WantedBy=multi-user.target
+   UNIT
+   sudo systemctl daemon-reload && sudo systemctl enable --now phishguard-medicion
+   sudo journalctl -u phishguard-medicion -n 5 --no-pager
+   ```
+
+2. **Cada estación:** actualice la extensión a 1.3.0 (copie la carpeta nueva encima de la anterior
+   y pulse **Recargar** en `chrome://extensions`; **no la quite**, perdería su vínculo). Luego ejecute
+   una vez `analysis\instalar_medicion_programada.bat` con el código de esa PC. Queda en el Inicio
+   de Windows; su registro está en `data\monitor\programada_<código>.log`. Para quitarlo:
+   `analysis\quitar_medicion_programada.bat`.
+
+Cada medición:
+
+1. En el panel, **Medición → Programar**: inicio de la basal (mínimo 10 minutos después; la
+   extensión consulta el servidor cada 2 minutos), 30 min de basal y la duración de la operación.
+2. Antes del inicio, revise la tabla de avance: cada estación debe tener extensión 1.3.0,
+   **Programación: Recibida** y **Agente: Listo**. Avise a los usuarios que durante la basal dejen
+   Chrome abierto sin navegar.
+3. Durante la medición la tabla cuenta las muestras por fase. **Páginas en basal** debe quedar en 0:
+   si no, esa extensión no se pausó y la basal de esa PC no sirve.
+4. Analice en **Rendimiento** filtrando por la fecha de la medición. Si hay que repetir, cancele y
+   programe otra; las muestras quedan con su hora y se separan por fecha.
+
+El procedimiento manual de 3.1 a 3.4 sigue disponible.
+
+### 3.0.1 Página Equipos: estado en vivo y pausa por PC
+
+En el panel, **Equipos** lista cada PC con su código y muestra:
+
+- **PC:** *Encendida* si el agente de medición programada avisó en los últimos 3 minutos o si la
+  extensión consultó al servidor. Sin agente instalado no se puede saber si una PC apagada lo está.
+- **Extensión:** *Activa*, *Pausada desde el panel*, *En pausa (medición)*, *Sin señal* (más de
+  5 minutos sin noticias: Chrome cerrado, PC apagada, sin red o extensión desactivada en
+  `chrome://extensions`) o *No instalada*.
+- **Pausar / Reanudar** (solo administrador): la extensión de esa PC deja de proteger hasta que se
+  reanude. La orden llega en máximo 2 minutos y queda guardado quién la dio y cuándo. Úselo solo
+  cuando haga falta: mientras dure, esa PC **no está protegida contra phishing**.
+
+La extensión 1.3.0 consulta al servidor cada 2 minutos (una petición pequeña), salvo durante la
+basal de una medición, en la que no hace nada a propósito.
+
 ### Reglas para no contaminar los datos
 
 - **Un solo navegador.** En modo `endpoint` se miden **todos** los procesos `chrome.exe` y

@@ -1,6 +1,6 @@
 """Tablas de la base de datos. Las fechas se guardan en UTC (sin zona horaria)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String, exists, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -54,6 +54,15 @@ class Station(Base):
     claimed_at: Mapped[datetime | None]
     # Nombre de Windows del equipo que corre el agente de monitoreo con este código.
     agent_hostname: Mapped[str | None] = mapped_column(String(128))
+    agent_seen_at: Mapped[datetime | None]       # último aviso del agente (está listo para medir)
+    schedule_seen_at: Mapped[datetime | None]    # última vez que la extensión leyó la programación
+    extension_version: Mapped[str | None] = mapped_column(String(16))
+    # Estado que la propia extensión informó en su última consulta: "activa" o "pausada".
+    extension_state: Mapped[str | None] = mapped_column(String(16))
+    # Pausa ordenada por el administrador desde el panel (página Equipos), con quién y cuándo.
+    remote_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    remote_paused_at: Mapped[datetime | None]
+    remote_paused_by: Mapped[str | None] = mapped_column(String(64))
 
     @property
     def device_linked(self) -> bool:
@@ -103,6 +112,36 @@ class NavigationEvent(Base):
     device_id: Mapped[str | None] = mapped_column(String(64), index=True)
 
     station: Mapped[Station] = relationship(lazy="joined")
+
+
+class MeasurementRun(Base):
+    """Medición programada desde el panel: las extensiones se pausan solas durante la basal."""
+    __tablename__ = "measurement_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    start_at: Mapped[datetime] = mapped_column(index=True)  # inicio de la basal (UTC)
+    basal_minutes: Mapped[int] = mapped_column(Integer)
+    operacion_minutes: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    cancelled_at: Mapped[datetime | None]
+
+    @property
+    def basal_end(self) -> datetime:
+        return self.start_at + timedelta(minutes=self.basal_minutes)
+
+    @property
+    def end_at(self) -> datetime:
+        return self.basal_end + timedelta(minutes=self.operacion_minutes)
+
+    def estado(self, ahora: datetime) -> str:
+        if self.cancelled_at:
+            return "cancelada"
+        if ahora < self.start_at:
+            return "programada"
+        if ahora < self.basal_end:
+            return "basal"
+        return "operacion" if ahora < self.end_at else "terminada"
 
 
 class HardwareMetric(Base):

@@ -98,3 +98,59 @@ export interface Station extends StationIn {
 }
 
 export interface WhitelistItem { id: number; domain: string; description: string; added_by: string; created_at: string }
+
+export type MeasurementStatus = 'programada' | 'basal' | 'operacion' | 'terminada' | 'cancelada'
+export interface Measurement {
+  id: number
+  start_at: string
+  basal_end: string
+  end_at: string
+  basal_minutes: number
+  operacion_minutes: number
+  created_by: string
+  created_at: string
+  cancelled_at: string | null
+  status: MeasurementStatus
+}
+export interface MeasurementStation {
+  pc_code: string
+  branch: Branch
+  hostname: string | null
+  /** Versión de la extensión que consultó la programación (la pausa automática requiere 1.3.0). */
+  extension_version: string | null
+  schedule_received: boolean
+  agent_ready: boolean
+  agent_seen_at: string | null
+  basal_samples: number
+  operacion_samples: number
+  /** Páginas analizadas durante la basal: si hay, la extensión de esa PC no se pausó. */
+  events_in_basal: number
+}
+export interface MeasurementProgress {
+  run: Measurement
+  server: { agent_ready: boolean; agent_seen_at: string | null; basal_samples: number; operacion_samples: number }
+  stations: MeasurementStation[]
+}
+
+export type DevicePc = 'encendida' | 'sin_senal'
+export type DeviceExtension =
+  | 'activa' | 'pausada' | 'pausa_pendiente' | 'reanudacion_pendiente' | 'medicion' | 'sin_senal' | 'no_instalada'
+export interface Device {
+  id: number
+  pc_code: string
+  assigned_user: string
+  area: string
+  branch: Branch
+  hostname: string | null
+  ip_address: string | null
+  pc: DevicePc
+  /** La PC tiene instalado el agente de medición programada (avisa cada minuto). */
+  has_agent: boolean
+  agent_seen_at: string | null
+  extension: DeviceExtension
+  extension_seen_at: string | null
+  extension_version: string | null
+  remote_paused: boolean
+  remote_paused_at: string | null
+  remote_paused_by: string | null
+}

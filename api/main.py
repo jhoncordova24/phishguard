@@ -15,7 +15,8 @@ from api.binding import router_ips
 from api.database import Base, build_engine, build_session_factory, migrate
 from api.ml_service import MLService
 from api.models import Station
-from api.routers import auth, dashboard, events, predict, stations, system, telemetry, whitelist
+from api.routers import (auth, dashboard, devices, events, measurements, predict, stations, system, telemetry,
+                         whitelist)
 from api.seed import seed_database
 
 
@@ -49,7 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    for modulo in (system, auth, predict, telemetry, dashboard, stations, whitelist, events):
+    for modulo in (system, auth, predict, telemetry, dashboard, stations, whitelist, events, measurements,
+                   devices):
         app.include_router(modulo.router)
     return app
 

@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import shutil
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -533,3 +533,140 @@ def test_migracion_agrega_columnas_a_una_base_antigua(settings):
 def test_cors_solo_red_local(client, origen, permitido):
     r = client.get("/health", headers={"Origin": origen})
     assert (r.headers.get("access-control-allow-origin") == origen) is permitido
+
+
+
+# --- Medición programada ------------------------------------------------------
+
+def programar(client, auth, minutos_hasta=30, basal=30, operacion=60):
+    inicio = (datetime.now(timezone.utc) + timedelta(minutes=minutos_hasta)).isoformat()
+    return client.post("/measurements", headers=auth,
+                       json={"start_at": inicio, "basal_minutes": basal, "operacion_minutes": operacion})
+
+
+def test_programar_valida_anticipacion_cruces_y_permisos(client, auth, settings):
+    assert programar(client, auth, minutos_hasta=5).status_code == 422  # menos de 10 min
+    assert programar(client, auth, minutos_hasta=60 * 24 * 40).status_code == 422
+    r = programar(client, auth)
+    assert r.status_code == 201
+    run = r.json()
+    assert (run["status"], run["basal_minutes"], run["operacion_minutes"], run["created_by"]) == \
+        ("programada", 30, 60, "admin")
+    assert programar(client, auth, minutos_hasta=60).status_code == 409  # se cruza con la anterior
+    assert programar(client, auth, minutos_hasta=130).status_code == 201  # después de que termine
+    assert programar(client, auth, basal=0).status_code == 422
+    assert client.post("/measurements", json={}).status_code == 401
+    with client.app.state.session_factory() as db:
+        db.add(AdminUser(username="aud", full_name="Auditor", role="auditor", password_hash="x"))
+        db.commit()
+    lectura = {"Authorization": f"Bearer {create_token('aud', SECRETO, 5)}"}
+    assert programar(client, lectura, minutos_hasta=400).status_code == 403
+    assert client.get("/measurements", headers=lectura).status_code == 200
+
+    assert client.post(f"/measurements/{run['id']}/cancel", headers=auth).json()["status"] == "cancelada"
+    assert client.post(f"/measurements/{run['id']}/cancel", headers=auth).status_code == 409
+    assert programar(client, auth, minutos_hasta=35).status_code == 201  # el hueco quedó libre
+
+
+def test_extension_y_agentes_leen_la_programacion(client, auth):
+    sin = client.get("/telemetry/schedule").json()
+    assert sin["run"] is None and sin["server_time"].endswith("+00:00")
+    run = programar(client, auth).json()
+
+    reclamar(client, "PC-LYB-02", EQUIPO_A)
+    reclamar(client, "PC-LYB-01", EQUIPO_B)  # vinculada, pero su extensión aún no leyó la programación
+    r = client.get("/telemetry/schedule", params={"device_id": EQUIPO_A, "version": "1.3.0"})
+    assert r.json()["run"]["id"] == run["id"] and r.json()["run"]["basal_end"]
+    assert client.get("/telemetry/schedule", params={"version": "x<1"}).status_code == 422
+    client.get("/telemetry/schedule", params={"agent": "server"})
+    registrar_agente(client, "PC-LYB-02", "DESKTOP-DOS", "10.0.0.2")
+
+    estado = client.get(f"/measurements/{run['id']}/status", headers=auth).json()
+    fila = next(e for e in estado["stations"] if e["pc_code"] == "PC-LYB-02")
+    assert (fila["extension_version"], fila["schedule_received"], fila["agent_ready"]) == ("1.3.0", True, True)
+    assert estado["server"]["agent_ready"]
+    otra = next(e for e in estado["stations"] if e["pc_code"] == "PC-LYB-01")
+    assert not otra["schedule_received"] and not otra["agent_ready"]
+
+
+def test_estado_cuenta_muestras_y_detecta_navegacion_en_la_basal(client, auth):
+    run = programar(client, auth).json()
+    inicio = datetime.fromisoformat(run["start_at"])
+    with client.app.state.session_factory() as db:
+        db.execute(text("UPDATE measurement_runs SET start_at = :t"),
+                    {"t": (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S.%f")})
+        db.commit()
+    assert inicio  # la fecha de la API trae zona horaria
+    assert client.get("/measurements", headers=auth).json()[0]["status"] == "basal"
+    analizar(client, "https://www.google.com", pc="PC-PIU-01")  # PhishGuard no estaba en pausa
+    client.post("/telemetry/hardware", json={"source_type": "endpoint", "phase": "basal",
+                                              "pc_code": "PC-PIU-01", "cpu_pct": 0.1, "ram_mb": 0})
+    estado = client.get(f"/measurements/{run['id']}/status", headers=auth).json()
+    fila = next(e for e in estado["stations"] if e["pc_code"] == "PC-PIU-01")
+    assert (fila["events_in_basal"], fila["basal_samples"], fila["operacion_samples"]) == (1, 1, 0)
+
+
+# --- Equipos en vivo y pausa desde el panel ----------------------------------------------------
+
+def equipo(client, auth, station_id):
+    return next(e for e in client.get("/devices", headers=auth).json() if e["id"] == station_id)
+
+
+def test_equipos_muestra_estado_y_la_pausa_remota_llega_a_la_extension(client, auth):
+    reclamar(client, "PC-LYB-02", EQUIPO_A)
+    senal = {"device_id": EQUIPO_A, "version": "1.3.0", "state": "activa"}
+    assert client.get("/telemetry/schedule", params=senal).json()["paused"] is False
+    registrar_agente(client, "PC-LYB-02", "DESKTOP-DOS", "10.0.0.2")
+
+    equipos = {e["pc_code"]: e for e in client.get("/devices", headers=auth).json()}
+    dos = equipos["PC-LYB-02"]
+    assert (dos["pc"], dos["extension"], dos["extension_version"], dos["has_agent"]) == \
+        ("encendida", "activa", "1.3.0", True)
+    assert equipos["PC-LYB-01"]["extension"] == "no_instalada"
+    assert equipos["PC-LYB-01"]["pc"] == "sin_senal"
+
+    # Solo el administrador pausa; queda quién y cuándo.
+    sid = dos["id"]
+    with client.app.state.session_factory() as db:
+        db.add(AdminUser(username="aud", full_name="A", password_hash="x", role="auditor"))
+        db.commit()
+    lector = {"Authorization": f"Bearer {create_token('aud', SECRETO, 5)}"}
+    assert client.post(f"/devices/{sid}/pause", json={"paused": True}, headers=lector).status_code == 403
+    assert client.get("/devices", headers=lector).status_code == 200  # el auditor sí puede ver
+    r = client.post(f"/devices/{sid}/pause", json={"paused": True}, headers=auth).json()
+    assert (r["remote_paused"], r["remote_paused_by"], r["extension"]) == (True, "admin", "pausa_pendiente")
+
+    # La extensión recibe la orden y confirma su nuevo estado en la siguiente consulta.
+    assert client.get("/telemetry/schedule", params=senal).json()["paused"] is True
+    client.get("/telemetry/schedule", params={**senal, "state": "pausada"})
+    assert equipo(client, auth, sid)["extension"] == "pausada"
+    assert client.get("/telemetry/schedule", params={"device_id": EQUIPO_B}).json()["paused"] is False
+
+    client.post(f"/devices/{sid}/pause", json={"paused": False}, headers=auth)
+    assert equipo(client, auth, sid)["extension"] == "reanudacion_pendiente"
+    assert client.get("/telemetry/schedule", params={**senal, "state": "pausada"}).json()["paused"] is False
+    client.get("/telemetry/schedule", params=senal)
+    assert equipo(client, auth, sid)["extension"] == "activa"
+
+
+def test_equipos_sin_senal_y_en_pausa_por_medicion(client, auth):
+    reclamar(client, "PC-LYB-02", EQUIPO_A)
+    client.get("/telemetry/schedule", params={"device_id": EQUIPO_A, "version": "1.3.0", "state": "activa"})
+    with client.app.state.session_factory() as db:  # última señal hace 10 minutos
+        db.execute(text("UPDATE stations SET schedule_seen_at = :t, last_seen_at = NULL WHERE pc_code = 'PC-LYB-02'"),
+                   {"t": (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S.%f")})
+        db.commit()
+    fila = next(e for e in client.get("/devices", headers=auth).json() if e["pc_code"] == "PC-LYB-02")
+    assert (fila["pc"], fila["extension"]) == ("sin_senal", "sin_senal")
+
+    # Si ya leyó una medición que está en su basal, se muestra en pausa por medición, no sin señal.
+    run = programar(client, auth).json()
+    client.get("/telemetry/schedule", params={"device_id": EQUIPO_A, "version": "1.3.0", "state": "activa"})
+    with client.app.state.session_factory() as db:
+        hace = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).strftime("%Y-%m-%d %H:%M:%S.%f")  # noqa: E731
+        db.execute(text("UPDATE measurement_runs SET start_at = :s, created_at = :c WHERE id = :i"),
+                   {"s": hace(5), "c": hace(60), "i": run["id"]})
+        db.execute(text("UPDATE stations SET schedule_seen_at = :t WHERE pc_code = 'PC-LYB-02'"), {"t": hace(8)})
+        db.commit()
+    fila = next(e for e in client.get("/devices", headers=auth).json() if e["pc_code"] == "PC-LYB-02")
+    assert fila["extension"] == "medicion"

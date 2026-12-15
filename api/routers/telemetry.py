@@ -1,14 +1,15 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from api.binding import bind, bind_agent, client_ip, reverse_dns
 from api.deps import get_db, get_station
-from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station
-from api.schemas import AgentIn, ClaimIn, ClientTimingIn, DeviceId, HardwareIn, StationChoice
+from api.models import BRANCHES, HardwareMetric, NavigationEvent, Station, utcnow
+from api.routers.measurements import proxima, salida
+from api.schemas import AgentIn, ClaimIn, ClientTimingIn, DeviceId, HardwareIn, ScheduleOut, StationChoice
 
 router = APIRouter(prefix="/telemetry", tags=["telemetría"])
 
@@ -40,6 +41,31 @@ def hardware(datos: HardwareIn | Annotated[list[HardwareIn], Field(min_length=1,
     db.add_all(muestras)
     db.commit()
     return {"inserted": len(muestras)} if isinstance(datos, list) else {"id": muestras[0].id}
+
+
+@router.get("/schedule", response_model=ScheduleOut)
+def programacion(request: Request, device_id: DeviceId | None = None,
+                 version: Annotated[str | None, Query(max_length=16, pattern=r"^[0-9.]+$")] = None,
+                 agent: Literal["server"] | None = None,
+                 state: Literal["activa", "pausada"] | None = None, db: Session = Depends(get_db)):
+    """Próxima medición programada, para la extensión (pausa) y los agentes (fases).
+
+    Incluye la hora del servidor: cada equipo corrige así la diferencia con su propio reloj.
+    """
+    ahora = utcnow()
+    estacion = None
+    if device_id:  # el panel muestra la última señal de cada extensión, su versión y su estado
+        estacion = db.scalar(select(Station).where(Station.device_id == device_id))
+        if estacion:
+            estacion.schedule_seen_at = ahora
+            estacion.extension_version = version or estacion.extension_version
+            estacion.extension_state = state or estacion.extension_state
+            db.commit()
+    if agent == "server":
+        request.app.state.server_agent_seen_at = ahora
+    run = proxima(db)
+    return ScheduleOut(server_time=ahora, run=salida(run) if run else None,
+                       paused=bool(estacion and estacion.remote_paused))
 
 
 @router.get("/stations", response_model=list[StationChoice])
@@ -83,6 +109,7 @@ def registrar_agente(pc_code: str, datos: AgentIn, request: Request, db: Session
     _activa(estacion)
     bind_agent(db, estacion, datos.hostname)
     estacion.hostname = datos.hostname
+    estacion.agent_seen_at = utcnow()
     ip_local = datos.ip_address if datos.ip_address and not datos.ip_address.is_loopback else None
     estacion.ip_address = str(ip_local) if ip_local else client_ip(request) or estacion.ip_address
     db.commit()

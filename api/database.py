@@ -37,7 +37,11 @@ def build_session_factory(engine: Engine) -> sessionmaker:
 # Columnas agregadas después de la primera versión. create_all no altera tablas existentes,
 # así que una base ya desplegada las recibe aquí, sin perder datos.
 _COLUMNAS_NUEVAS = {
-    "stations": {"device_id": "VARCHAR(64)", "claimed_at": "DATETIME", "agent_hostname": "VARCHAR(128)"},
+    "stations": {"device_id": "VARCHAR(64)", "claimed_at": "DATETIME", "agent_hostname": "VARCHAR(128)",
+                 "agent_seen_at": "DATETIME", "schedule_seen_at": "DATETIME",
+                 "extension_version": "VARCHAR(16)", "extension_state": "VARCHAR(16)",
+                 "remote_paused": "BOOLEAN NOT NULL DEFAULT 0", "remote_paused_at": "DATETIME",
+                 "remote_paused_by": "VARCHAR(64)"},
     "navigation_events": {"device_id": "VARCHAR(64)"},
 }
 

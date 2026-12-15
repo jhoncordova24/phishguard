@@ -74,10 +74,39 @@ def test_agente_se_presenta_y_no_mide_con_el_codigo_de_otra_pc(tmp_path, monkeyp
         assert "PC-TRES" in capsys.readouterr().out  # el espacio no es válido en un nombre de equipo
 
         monkeypatch.setattr(monitor_agent.socket, "gethostname", lambda: "PC-UNO")
+        assert "registrada para el equipo PC-TRES" in monitor_agent.register(c, "http://testserver", "PC-LYB-03")
+        assert "no está registrada" in monitor_agent.register(c, "http://testserver", "PC-NOEXISTE")
+        # La medición manual no arranca con un código ajeno.
+        monkeypatch.setattr(monitor_agent, "DATA_DIR", tmp_path)
+        monkeypatch.setattr(monitor_agent, "Sender", lambda *a: type("S", (), {"client": c, "queue": []})())
         with pytest.raises(SystemExit, match="registrada para el equipo PC-TRES"):
-            monitor_agent.register(c, "http://testserver", "PC-LYB-03")
-        with pytest.raises(SystemExit, match="no está registrada"):
-            monitor_agent.register(c, "http://testserver", "PC-NOEXISTE")
+            monitor_agent.run(monitor_agent.argparse.Namespace(
+                mode="endpoint", pc_code="PC-LYB-03", api_url="http://testserver", reenviar_pendientes=False))
+
+        # El agente programado lee la próxima medición y la diferencia de reloj con el servidor.
+        offset, corrida = monitor_agent.fetch_schedule(c, "http://testserver", server=True)
+        assert corrida is None and abs(offset.total_seconds()) < 5
+        assert c.app.state.server_agent_seen_at is not None
 
     nombre, ip = monitor_agent.identity("http://127.0.0.1:8000")
     assert nombre and ip is None  # la IP de loopback no identifica a la PC
+
+
+def test_medicion_sigue_las_fases_y_se_detiene_si_la_cancelan(tmp_path, monkeypatch):
+    monkeypatch.setattr(monitor_agent, "SAMPLE_S", 0.001)
+    monkeypatch.setattr(monitor_agent, "POLL_S", 0)
+    fases = iter(["espera", "espera", "basal", "basal", "operacion", "operacion", "operacion"])
+    enviadas, avisos, minutos = [], [], iter([True] * 6 + [False])
+
+    class Envio:
+        queue = enviadas
+        def flush(self):
+            pass
+
+    import psutil
+    monitor_agent.measure(Envio(), monitor_agent.Sampler(lambda: [psutil.Process()]), tmp_path / "m.csv",
+                          lambda: next(fases), avisos.append, mode="endpoint", pc_code="PC-LYB-01",
+                          every_minute=lambda: next(minutos), progress=False)
+    assert avisos == ["basal", "operacion"]
+    assert [m["phase"] for m in enviadas] == ["basal", "basal", "operacion", "operacion"]  # la espera no se mide
+    assert (tmp_path / "m.csv").read_text().count("\n") == 5  # encabezado + 4; la 7.ª vuelta se cancela

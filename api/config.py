@@ -55,6 +55,10 @@ class Settings:
     # IP que no son de una PC (router o firewall que traduce direcciones), separadas por comas.
     # La puerta de enlace del servidor se detecta sola; esto es para casos adicionales.
     router_ips: str = field(default_factory=lambda: _env("PHISHGUARD_ROUTER_IPS", ""))
+    # Anticipación mínima de una medición programada: las extensiones consultan la programación
+    # cada 2 minutos; con 10 de margen la conocen también las PC que abren Chrome un poco después.
+    measurement_lead_minutes: int = field(default_factory=lambda: int(
+        _env("PHISHGUARD_MEASUREMENT_LEAD_MINUTES", "10")))
     cors_origin_regex: str = field(default_factory=lambda: _env(
         "PHISHGUARD_CORS_ORIGIN_REGEX",
         DEFAULT_CORS_ORIGIN_REGEX))

@@ -9,9 +9,11 @@ import '@fontsource/ibm-plex-sans/500.css'
 import '@fontsource/ibm-plex-sans/600.css'
 import '@fontsource/ibm-plex-mono/400.css'
 import './index.css'
+import Devices from './pages/Devices'
 import Events from './pages/Events'
 import Executive from './pages/Executive'
 import Login from './pages/Login'
+import MeasurementPage from './pages/Measurement'
 import Performance from './pages/Performance'
 import Stations from './pages/Stations'
 
@@ -27,7 +29,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/login" element={<Login />} />
           <Route element={<Private />}>
             <Route index element={<Executive />} />
+            <Route path="equipos" element={<Devices />} />
             <Route path="desempeno" element={<Performance />} />
+            <Route path="medicion" element={<MeasurementPage />} />
             <Route path="estaciones" element={<Stations />} />
             <Route path="auditoria" element={<Events />} />
           </Route>

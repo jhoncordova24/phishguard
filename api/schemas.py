@@ -120,6 +120,39 @@ class StationChoice(BaseModel):
     has_history: bool = False  # ya envió datos: elegirla por error mezclaría dos PCs
 
 
+class MeasurementIn(BaseModel):
+    start_at: AwareDatetime
+    basal_minutes: int = Field(30, ge=1, le=60)
+    operacion_minutes: int = Field(60, ge=1, le=180)
+
+    @field_validator("start_at")
+    @classmethod
+    def _a_utc(cls, valor: datetime) -> datetime:
+        return valor.astimezone(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+
+class MeasurementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    start_at: UtcDatetime
+    basal_end: UtcDatetime
+    end_at: UtcDatetime
+    basal_minutes: int
+    operacion_minutes: int
+    created_by: str
+    created_at: UtcDatetime
+    cancelled_at: UtcDatetime | None
+    status: str = ""
+
+
+class ScheduleOut(BaseModel):
+    """Lo que leen la extensión y el agente: la hora del servidor y la próxima medición."""
+    server_time: UtcDatetime
+    run: MeasurementOut | None
+    # Pausa ordenada desde el panel para esta extensión (solo si envió su device_id).
+    paused: bool = False
+
+
 class AgentIn(BaseModel):
     """El agente de monitoreo se presenta: nombre de Windows e IP local del equipo."""
     hostname: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._\-]+$")
