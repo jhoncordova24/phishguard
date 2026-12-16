@@ -244,6 +244,11 @@ pausan; las demás siguen protegidas y las muestras de sus agentes no se guardan
 Al terminar (o tras cancelarla), **Eliminar medición y sus muestras** borra la prueba y todas las
 muestras de CPU y RAM de ese horario, para que no se mezclen con la medición real.
 
+**Resultados:** al elegir una medición del historial, debajo de su avance aparece la tabla de
+resultados (CPU y RAM promedio en basal y en operación, Δ y si cumple los umbrales) calculada en el
+horario exacto de la medición. **Exportar resumen (CSV)** descarga esa tabla y **Exportar muestras
+(CSV)** todas las muestras de esa medición, para el análisis estadístico.
+
 El procedimiento manual de 3.1 a 3.4 sigue disponible.
 
 ### 3.0.1 Página Equipos: estado en vivo y pausa por PC

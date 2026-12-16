@@ -1,11 +1,11 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, Lock, Server, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, Download, Lock, Server, Trash2, XCircle } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { api } from '../api'
+import { api, download } from '../api'
 import { useAuth } from '../auth'
-import { ErrorBox, Loading, PageTitle } from '../components/ui'
+import { Compliance, ErrorBox, Loading, PageTitle } from '../components/ui'
 import { dateTime, num } from '../format'
 import { useApi } from '../hooks'
-import type { Device, Measurement, MeasurementProgress, MeasurementStation, MeasurementStatus } from '../types'
+import type { Device, Measurement, MeasurementProgress, MeasurementResult, MeasurementStation, MeasurementStatus } from '../types'
 
 const MIN_VERSION = [1, 3, 0] // primera versión de la extensión que se pausa sola
 
@@ -44,6 +44,62 @@ function Badge({ status }: { status: MeasurementStatus }) {
 const Yes = ({ ok, yes, no }: { ok: boolean; yes: string; no: string }) => ok
   ? <span className="inline-flex items-center gap-1 text-good"><CheckCircle2 size={14} /> {yes}</span>
   : <span className="inline-flex items-center gap-1 text-warn"><XCircle size={14} /> {no}</span>
+
+function signed(v: number | null, digits: number) {
+  if (v == null) return '—'
+  const r = Number(v.toFixed(digits)) // sin "-0.000"
+  return `${r > 0 ? '+' : ''}${num(r === 0 ? 0 : r, digits)}`
+}
+
+function Results({ progress }: { progress: MeasurementProgress }) {
+  const { run, results, server_result_valid } = progress
+  const [error, setError] = useState('')
+  const exportar = (tipo: 'resumen' | 'muestras') => {
+    setError('')
+    download(`/measurements/${run.id}/export.csv?tipo=${tipo}`, `phishguard_medicion${run.id}_${tipo}.csv`)
+      .catch((e) => setError((e as Error).message))
+  }
+  const row = (r: MeasurementResult) => {
+    const servidor = r.pc_code === null
+    const dudoso = servidor && !server_result_valid
+    return (
+      <tr key={r.pc_code ?? 'servidor'} className="hover:bg-subtle">
+        <td className="td whitespace-nowrap font-mono">{servidor ? <span className="inline-flex items-center gap-1 font-sans font-medium"><Server size={14} /> Servidor</span> : r.pc_code}</td>
+        <td className="td text-right font-mono">{num(r.basal_samples)} / {num(r.operacion_samples)}</td>
+        <td className="td text-right font-mono">{num(r.cpu_basal, 3)}</td>
+        <td className="td text-right font-mono">{num(r.cpu_operacion, 3)}</td>
+        <td className="td text-right font-mono font-semibold">{signed(r.delta_cpu, 3)}</td>
+        <td className="td">{dudoso ? <span className="text-xs text-muted">No válido en prueba</span> : <Compliance ok={r.cpu_ok} />}</td>
+        <td className="td text-right font-mono">{num(r.ram_basal, 1)}</td>
+        <td className="td text-right font-mono">{num(r.ram_operacion, 1)}</td>
+        <td className="td text-right font-mono font-semibold">{signed(r.delta_ram, 1)}</td>
+        <td className="td">{dudoso ? <span className="text-xs text-muted">No válido en prueba</span> : <Compliance ok={r.ram_ok} />}</td>
+      </tr>
+    )
+  }
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">Resultados de la medición #{run.id}</h3>
+        <span className="text-xs text-muted">Promedios en su horario exacto · Δ = operación − basal · umbrales: ΔCPU &lt; 5 %, ΔRAM &lt; 150 MB</span>
+        <div className="ml-auto flex gap-2">
+          <button className="btn !py-1" onClick={() => exportar('resumen')}><Download size={14} /> Exportar resumen (CSV)</button>
+          <button className="btn !py-1" onClick={() => exportar('muestras')}><Download size={14} /> Exportar muestras (CSV)</button>
+        </div>
+      </div>
+      <ErrorBox message={error} />
+      {!results.length ? <p className="text-sm text-muted">Aún no hay muestras en el horario de esta medición.</p> : (
+        <table className="w-full">
+          <thead><tr>{['Equipo', 'Muestras basal / operación', 'CPU basal %', 'CPU operación %', 'ΔCPU %', '', 'RAM basal MB', 'RAM operación MB', 'ΔRAM MB', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+          <tbody>{results.map(row)}</tbody>
+        </table>
+      )}
+      {!server_result_valid && results.some((r) => r.pc_code === null) && (
+        <p className="mt-2 text-xs text-muted">Prueba con algunas PC: las demás siguieron consultando al servidor durante la basal, así que el resultado del servidor no es válido. Lo será en una medición con todas las PC.</p>
+      )}
+    </div>
+  )
+}
 
 function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
   const [error, setError] = useState('')
@@ -164,7 +220,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
         {isAdmin && !LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={remove}><Trash2 size={14} /> Eliminar medición y sus muestras</button>}
       </div>
       <ErrorBox message={actionError} />
-      {run.status !== 'cancelada' && (
+      {LIVE.includes(run.status) && (
         <p className="mb-3 text-sm">
           <b>{listas} de {stations.length}</b> estaciones listas (extensión 1.3.0 o superior, programación recibida y agente encendido).
           {run.status === 'programada' && listas < stations.length && ' Las que no estén listas no se pausarán o no medirán: revíselas antes del inicio.'}
@@ -211,6 +267,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
         Se listan las estaciones activas con extensión vinculada. «Programación: Pendiente» se corrige sola en máx. 2 min si
         Chrome está abierto. «Agente: No instalado» requiere ejecutar una vez <span className="font-mono">analysis\instalar_medicion_programada.bat</span> en esa PC.
       </p>
+      <Results progress={data} />
     </section>
   )
 }

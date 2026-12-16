@@ -128,8 +128,25 @@ export interface MeasurementStation {
   /** Páginas analizadas durante la basal: si hay, la extensión de esa PC no se pausó. */
   events_in_basal: number
 }
+/** Promedios por fase y Δ = operación − basal en el horario exacto de la medición. pc_code null = servidor. */
+export interface MeasurementResult {
+  pc_code: string | null
+  basal_samples: number
+  operacion_samples: number
+  cpu_basal: number | null
+  cpu_operacion: number | null
+  delta_cpu: number | null
+  cpu_ok: boolean | null
+  ram_basal: number | null
+  ram_operacion: number | null
+  delta_ram: number | null
+  ram_ok: boolean | null
+}
 export interface MeasurementProgress {
   run: Measurement
+  results: MeasurementResult[]
+  /** false en una prueba con algunas PC: las demás siguen consultando y la basal del servidor no es limpia. */
+  server_result_valid: boolean
   server: { agent_ready: boolean; agent_seen_at: string | null; basal_samples: number; operacion_samples: number }
   stations: MeasurementStation[]
 }

@@ -705,3 +705,38 @@ def test_prueba_con_una_sola_pc_y_borrarla(client, auth):
     assert client.get("/measurements", headers=auth).json() == []
     with client.app.state.session_factory() as db:
         assert db.execute(text("SELECT count(*) FROM hardware_metrics")).scalar() == 0
+
+
+def test_resultados_y_exportacion_de_una_medicion(client, auth):
+    reclamar(client, "PC-LYB-02", EQUIPO_A)
+    run = programar(client, auth).json()
+    ahora = datetime.now(timezone.utc)
+    with client.app.state.session_factory() as db:  # ya en operación: basal de hace 40 a 10 minutos
+        db.execute(text("UPDATE measurement_runs SET start_at = :t"),
+                   {"t": (ahora - timedelta(minutes=40)).strftime("%Y-%m-%d %H:%M:%S.%f")})
+        db.commit()
+    hace = lambda m: (ahora - timedelta(minutes=m)).isoformat()  # noqa: E731
+    lote = [
+        {"source_type": "endpoint", "pc_code": "PC-LYB-02", "phase": "basal", "cpu_pct": 0, "ram_mb": 2, "recorded_at": hace(20)},
+        {"source_type": "endpoint", "pc_code": "PC-LYB-02", "phase": "basal", "cpu_pct": 0, "ram_mb": 4, "recorded_at": hace(19)},
+        {"source_type": "endpoint", "pc_code": "PC-LYB-02", "phase": "operacion", "cpu_pct": 0.5, "ram_mb": 73, "recorded_at": hace(5)},
+        {"source_type": "server", "phase": "basal", "cpu_pct": 1, "ram_mb": 200, "recorded_at": hace(20)},
+        {"source_type": "server", "phase": "operacion", "cpu_pct": 2, "ram_mb": 210, "recorded_at": hace(5)},
+        {"source_type": "server", "phase": "operacion", "cpu_pct": 9, "ram_mb": 999, "recorded_at": hace(60)},  # fuera
+    ]
+    assert client.post("/telemetry/hardware", json=lote).json()["inserted"] == 6
+
+    estado = client.get(f"/measurements/{run['id']}/status", headers=auth).json()
+    servidor, pc = estado["results"]
+    assert servidor["pc_code"] is None and estado["server_result_valid"]
+    assert (servidor["basal_samples"], servidor["operacion_samples"], servidor["delta_cpu"]) == (1, 1, 1)
+    assert pc["pc_code"] == "PC-LYB-02" and pc["ram_basal"] == 3 and pc["delta_ram"] == 70
+    assert pc["cpu_ok"] and pc["ram_ok"]
+
+    resumen = client.get(f"/measurements/{run['id']}/export.csv", headers=auth)
+    lineas = resumen.content.decode("utf-8-sig").splitlines()
+    assert lineas[0].startswith("medicion,inicio_basal_utc") and len(lineas) == 3
+    assert lineas[2].split(",")[5:8] == ["PC-LYB-02", "2", "1"] and lineas[2].endswith(",70.0,si,si")
+    muestras = client.get(f"/measurements/{run['id']}/export.csv", params={"tipo": "muestras"}, headers=auth)
+    assert len(muestras.text.splitlines()) == 1 + 5  # encabezado + las 5 del horario
+    assert client.get(f"/measurements/{run['id']}/export.csv").status_code == 401
