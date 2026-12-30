@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, Clock, Loader2, X, XCircle } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, Clock, X, XCircle } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 export function PageTitle({ title, subtitle, children }: { title: string; subtitle: string; children?: ReactNode }) {
   return (
@@ -22,11 +22,35 @@ export function ErrorBox({ message }: { message?: string }) {
   )
 }
 
-export const Loading = () => (
-  <div className="flex items-center gap-2 py-10 text-sm text-muted">
-    <Loader2 size={18} className="animate-spin" /> Cargando…
-  </div>
-)
+const Bone = ({ className }: { className: string }) => <div className={`rounded-md bg-subtle ${className}`} />
+
+/** Esqueleto con la forma de lo que se está cargando: tarjetas, gráfico y/o filas de tabla. */
+export function Loading({ cards = 0, chart = false, rows = 0, cols = 'sm:grid-cols-4' }: {
+  cards?: number; chart?: boolean; rows?: number; cols?: string
+}) {
+  return (
+    <div role="status" className="space-y-4 motion-safe:animate-pulse">
+      <span className="sr-only">Cargando…</span>
+      {cards > 0 && (
+        <div className={`grid gap-3 ${cols}`}>
+          {Array.from({ length: cards }, (_, i) => (
+            <div key={i} className="card space-y-3"><Bone className="h-3 w-2/3" /><Bone className="h-8 w-1/2" /><Bone className="h-3 w-full" /></div>
+          ))}
+        </div>
+      )}
+      {chart && <div className="card space-y-3"><Bone className="h-4 w-48" /><Bone className="h-64 w-full" /></div>}
+      {rows > 0 && (
+        <div className="card">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex gap-6 border-b border-line py-3.5 last:border-b-0">
+              <Bone className="h-4 w-24" /><Bone className="h-4 w-40" /><Bone className="h-4 flex-1" /><Bone className="h-4 w-20" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Compliance({ ok }: { ok: boolean | null }) {
   const [Icon, label, tone] = ok === null
@@ -60,8 +84,27 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // Cierre suave: quien usa el modal lo desmonta de golpe, así que se anima una copia inerte que se quita sola.
+  const overlay = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = overlay.current!
+    return () => {
+      const ghost = node.cloneNode(true) as HTMLDivElement
+      const scroll = node.firstElementChild!.scrollTop
+      queueMicrotask(() => {
+        if (node.isConnected) return // StrictMode repite el efecto sin cerrar el modal
+        ghost.classList.add('modal-closing')
+        ghost.inert = true
+        document.body.append(ghost)
+        ghost.firstElementChild!.scrollTop = scroll
+        setTimeout(() => ghost.remove(), 160)
+      })
+    }
+  }, [])
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
+    <div ref={overlay} className="modal-overlay fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
       <div role="dialog" aria-modal="true" aria-label={title} className="card max-h-full w-full max-w-lg overflow-y-auto">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-semibold text-ink">{title}</h2>

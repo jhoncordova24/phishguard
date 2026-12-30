@@ -7,7 +7,7 @@ import { Logo, ThemeToggle } from '../components/Brand'
 import { ErrorBox } from '../components/ui'
 
 export default function Login() {
-  const { user, login } = useAuth()
+  const { user, expired, login } = useAuth()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -51,6 +51,7 @@ export default function Login() {
         <form onSubmit={submit} className="m-auto w-full max-w-sm py-10">
           <h1 className="text-3xl font-semibold">Iniciar sesión</h1>
           <p className="mt-2 mb-8 text-sm text-muted">Ingrese con su cuenta del panel de seguridad.</p>
+          {expired && !error && <p role="status" className="mb-4 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">Su sesión venció. Vuelva a iniciar sesión.</p>}
           <ErrorBox message={error} />
           <label className="mb-4 block text-sm font-medium">
             Usuario

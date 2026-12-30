@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { Compliance, ErrorBox, Loading, PageTitle } from '../components/ui'
 import { dateTime, num } from '../format'
 import { useApi } from '../hooks'
+import { confirmar } from '../components/confirm'
 import type { Device, Measurement, MeasurementProgress, MeasurementResult, MeasurementStation, MeasurementStatus } from '../types'
 
 const MIN_VERSION = [1, 3, 0] // primera versión de la extensión que se pausa sola
@@ -83,8 +84,8 @@ function Results({ progress }: { progress: MeasurementProgress }) {
         <h3 className="font-semibold">Resultados de la medición #{run.id}</h3>
         <span className="text-xs text-muted">Promedios en su horario exacto · Δ = operación − basal · umbrales: ΔCPU &lt; 5 %, ΔRAM &lt; 150 MB</span>
         <div className="ml-auto flex gap-2">
-          <button className="btn !py-1" onClick={() => exportar('resumen')}><Download size={14} /> Exportar resumen (CSV)</button>
-          <button className="btn !py-1" onClick={() => exportar('muestras')}><Download size={14} /> Exportar muestras (CSV)</button>
+          <button className="btn btn-sm" onClick={() => exportar('resumen')}><Download size={14} /> Exportar resumen (CSV)</button>
+          <button className="btn btn-sm" onClick={() => exportar('muestras')}><Download size={14} /> Exportar muestras (CSV)</button>
         </div>
       </div>
       <ErrorBox message={error} />
@@ -120,7 +121,10 @@ function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
     const until = new Date(start.getTime() + (basal + operacion) * 60_000)
     if (scope === 'algunas' && !picked.length) { setError('Elija al menos una PC.'); return }
     const quienes = scope === 'todas' ? 'todas las PCs' : picked.join(', ')
-    if (!confirm(`¿Programar la medición?\n\nPCs: ${quienes}\nBasal: ${dateTime(start.toISOString())} (${basal} min)\nTermina: ${dateTime(until.toISOString())}\n\nDurante la basal PhishGuard se pausa solo en ${quienes}. Avise a los usuarios que tengan Chrome abierto sin navegar.`)) return
+    if (!await confirmar({
+      title: '¿Programar la medición?', action: 'Programar',
+      message: `PCs: ${quienes}\nBasal: ${dateTime(start.toISOString())} (${basal} min)\nTermina: ${dateTime(until.toISOString())}\n\nDurante la basal PhishGuard se pausa solo en ${quienes}. Avise a los usuarios que tengan Chrome abierto sin navegar.`,
+    })) return
     setBusy(true)
     setError('')
     try {
@@ -181,14 +185,17 @@ function ScheduleForm({ onCreated }: { onCreated: (m: Measurement) => void }) {
 function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isAdmin: boolean; onChanged: () => void; onDeleted: (msg: string) => void }) {
   const { data, error, reload } = useApi<MeasurementProgress>(`/measurements/${runId}/status`, 15_000)
   const [actionError, setActionError] = useState('')
-  if (!data) return error ? <ErrorBox message={error} /> : <Loading />
+  if (!data) return error ? <ErrorBox message={error} /> : <div className="mb-6"><Loading rows={8} /></div>
   const { run, server, stations } = data
   const listas = stations.filter(ready).length
   const contaminadas = stations.filter((s) => s.events_in_basal > 0)
   const enCurso = LIVE.includes(run.status) // el estado del agente solo importa antes de terminar
 
   const cancel = async () => {
-    if (!confirm(`¿Cancelar la medición #${run.id}? Los agentes dejan de medir en 1 minuto. Las extensiones que aún no se pausaron ya no lo harán; las que ya están en pausa vuelven solas al terminar la basal programada.`)) return
+    if (!await confirmar({
+      title: `¿Cancelar la medición #${run.id}?`, action: 'Cancelar medición', danger: true,
+      message: 'Los agentes dejan de medir en 1 minuto. Las extensiones que aún no se pausaron ya no lo harán; las que ya están en pausa vuelven solas al terminar la basal programada.',
+    })) return
     try {
       await api(`/measurements/${run.id}/cancel`, 'POST')
       reload()
@@ -199,7 +206,10 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
   }
 
   const remove = async () => {
-    if (!confirm(`¿Eliminar la medición #${run.id} y TODAS las muestras de CPU y RAM tomadas entre ${dateTime(run.start_at)} y ${dateTime(run.end_at)}?\n\nÚselo solo para pruebas: no se puede deshacer. No borra eventos, latencias ni estaciones.`)) return
+    if (!await confirmar({
+      title: `¿Eliminar la medición #${run.id}?`, action: 'Eliminar', danger: true,
+      message: `Se borrarán TODAS las muestras de CPU y RAM tomadas entre ${dateTime(run.start_at)} y ${dateTime(run.end_at)}.\n\nÚselo solo para pruebas: no se puede deshacer. No borra eventos, latencias ni estaciones.`,
+    })) return
     try {
       const r = await api<{ deleted_samples: number }>(`/measurements/${run.id}`, 'DELETE')
       onDeleted(`Medición #${run.id} eliminada junto con ${r.deleted_samples} muestras.`)
@@ -217,7 +227,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
         <span className="text-sm text-muted">
           Basal {dateTime(run.start_at)} → {dateTime(run.basal_end)} · Operación hasta {dateTime(run.end_at)}
         </span>
-        {isAdmin && LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={cancel}>Cancelar medición</button>}
+        {isAdmin && LIVE.includes(run.status) && <button className="btn btn-sm ml-auto" onClick={cancel}>Cancelar medición</button>}
       </div>
       <ErrorBox message={actionError} />
       {LIVE.includes(run.status) && (
@@ -269,7 +279,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
       </p>
       <Results progress={data} />
       {isAdmin && !enCurso && (
-        <button className="mt-4 flex cursor-pointer items-center gap-1 text-xs text-muted hover:text-bad" onClick={remove}>
+        <button className="btn btn-sm mt-4 text-bad" onClick={remove}>
           <Trash2 size={12} /> Eliminar medición y sus muestras
         </button>
       )}
@@ -293,7 +303,7 @@ export default function MeasurementPage() {
       <ErrorBox message={error} />
       {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
       {isAdmin && <ScheduleForm onCreated={(m) => { setSelected(m.id); setNotice(''); reload() }} />}
-      {!data ? !error && <Loading /> : (
+      {!data ? !error && <Loading rows={4} /> : (
         <>
           {shown != null && <Progress key={shown} runId={shown} isAdmin={isAdmin} onChanged={reload}
             onDeleted={(msg) => { setNotice(msg); setSelected(null); reload() }} />}
@@ -314,14 +324,14 @@ export default function MeasurementPage() {
                       <td className="td">{m.stations ? <span className="text-warn">Prueba: {m.stations.join(', ')}</span> : 'Todas'}</td>
                       <td className="td"><Badge status={m.status} /></td>
                       <td className="td">{m.created_by}</td>
-                      <td className="td">{m.id !== shown && <button className="btn !py-1" onClick={() => setSelected(m.id)}>Ver avance</button>}</td>
+                      <td className="td">{m.id !== shown && <button className="btn btn-sm" onClick={() => setSelected(m.id)}>Ver avance</button>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
             <p className="mt-3 text-xs text-muted">
-              Para analizar una medición en «Rendimiento», filtre por la fecha de su inicio: así no se mezclan pruebas anteriores.
+              Para analizar una medición en «Consumo de recursos», filtre por la fecha de su inicio: así no se mezclan pruebas anteriores.
             </p>
           </section>
         </>

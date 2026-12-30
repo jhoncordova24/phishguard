@@ -2,9 +2,10 @@ import { Lock, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { ErrorBox, Loading } from '../components/ui'
+import { ErrorBox, Loading, PageTitle } from '../components/ui'
 import { dateTime, matches } from '../format'
 import { useApi } from '../hooks'
+import { confirmar } from '../components/confirm'
 import type { WhitelistItem } from '../types'
 
 export default function Whitelist() {
@@ -30,13 +31,17 @@ export default function Whitelist() {
     })
   }
 
-  const remove = (w: WhitelistItem) => {
-    if (confirm(`¿Eliminar "${w.domain}" de la lista blanca? Volverá a evaluarse con el modelo.`))
+  const remove = async (w: WhitelistItem) => {
+    if (await confirmar({
+      title: '¿Quitar de la lista blanca?', action: 'Eliminar', danger: true,
+      message: `"${w.domain}" volverá a evaluarse con el modelo.`,
+    }))
       run(() => api(`/whitelist/${w.id}`, 'DELETE'))
   }
 
   return (
     <>
+      <PageTitle title="Lista blanca" subtitle="Dominios de confianza que no pasan por el modelo." />
       <ErrorBox message={actionError || error} />
       {isAdmin ? (
         <form onSubmit={add} className="card mb-4 flex flex-wrap gap-2">
@@ -48,7 +53,7 @@ export default function Whitelist() {
       ) : (
         <p className="mb-3 flex items-center gap-1 text-xs text-warn"><Lock size={14} /> Solo lectura (auditor)</p>
       )}
-      {!data ? !error && <Loading /> : (
+      {!data ? !error && <Loading rows={8} /> : (
         <section className="card overflow-x-auto">
           <input type="search" className="input mb-3 w-full sm:w-80" aria-label="Buscar en la lista blanca" placeholder="Buscar dominio o descripción…" value={query} onChange={(e) => setQuery(e.target.value)} />
           <table className="w-full">
@@ -61,7 +66,7 @@ export default function Whitelist() {
                   <td className="td">{w.added_by}</td>
                   <td className="td whitespace-nowrap">{dateTime(w.created_at)}</td>
                   <td className="td text-right">
-                    {isAdmin && <button className="btn !py-1 text-bad" onClick={() => remove(w)}><Trash2 size={14} /> Eliminar</button>}
+                    {isAdmin && <button className="btn btn-sm text-bad" onClick={() => remove(w)}><Trash2 size={14} /> Eliminar</button>}
                   </td>
                 </tr>
               ))}

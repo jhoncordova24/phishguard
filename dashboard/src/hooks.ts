@@ -25,5 +25,5 @@ export function useApi<T>(path: string, intervalMs?: number) {
     return () => { ctrl.abort(); clearTimeout(timer) }
   }, [path, intervalMs, tick])
 
-  return { data: state.data, error: state.error, loading: !state.data && !state.error, reload }
+  return { data: state.data, error: state.error, loading: !state.data && !state.error, stale: !!state.data && state.path !== path, reload }
 }

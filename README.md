@@ -236,7 +236,7 @@ Cada medición:
    Chrome abierto sin navegar.
 3. Durante la medición la tabla cuenta las muestras por fase. **Páginas en basal** debe quedar en 0:
    si no, esa extensión no se pausó y la basal de esa PC no sirve.
-4. Analice en **Rendimiento** filtrando por la fecha de la medición. Si hay que repetir, cancele y
+4. Analice en **Recursos** filtrando por la fecha de la medición. Si hay que repetir, cancele y
    programe otra; las muestras quedan con su hora y se separan por fecha.
 
 **Prueba con una sola PC:** en *PCs* elija **Solo algunas (prueba)** y marque las PCs. Solo esas se
@@ -379,7 +379,7 @@ Hay un respaldo CSV de cada corrida en `data/monitor/` de la máquina medida. C�
 
 ### 3.5 Verificar los umbrales en el panel
 
-Sección **Rendimiento** (indicadores del OE2). Filtre por las
+Secciones **Tiempos** (latencias) y **Recursos** (CPU y RAM), indicadores del OE2. Filtre por las
 fechas de la medición.
 
 | Indicador | Umbral (estrictamente menor) | Dónde verlo |

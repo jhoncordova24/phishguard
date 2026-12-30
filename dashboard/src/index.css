@@ -38,10 +38,28 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
+/* Modales: el fondo se desvanece y la ventana sube y crece levemente; al cerrar, al revés. */
+@keyframes modal-fade { from { opacity: 0; } }
+@keyframes modal-pop { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+.modal-overlay { animation: modal-fade 200ms ease-out; }
+.modal-overlay > .card { animation: modal-pop 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+.modal-closing { animation: modal-fade 160ms ease-in reverse forwards; }
+.modal-closing > .card { animation: modal-pop 160ms ease-in reverse forwards; }
+/* Con «menos movimiento» queda solo el desvanecido. */
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay > .card { animation: none; }
+}
+
 @layer components {
   .card { @apply rounded-lg border border-line bg-surface p-5; }
   .input { @apply rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50; }
   .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40; }
+  /* Botón de fila de tabla: un único tamaño en todo el panel. */
+  .btn-sm { @apply gap-1.5 px-2.5 py-1 text-xs whitespace-nowrap; }
+  .btn-selected { @apply border-accent bg-accent/10 text-accent hover:bg-accent/20; }
+  .btn-danger { @apply border-bad/50 bg-bad/10 text-bad hover:bg-bad/20; }
+  /* Datos del filtro anterior mientras llegan los nuevos (el retardo evita parpadeos). */
+  .stale { @apply pointer-events-none opacity-50 transition-opacity delay-150; }
   .btn-primary { @apply border-accent bg-accent text-on-accent hover:bg-accent-hover; }
   .th { @apply border-b border-line px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted; }
   .td { @apply border-b border-line px-3 py-2.5 text-sm; }

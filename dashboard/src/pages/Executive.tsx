@@ -36,7 +36,7 @@ function dailyData(series: Summary['daily_series']) {
 
 export default function Executive() {
   const [range, setRange] = useState({ from: '', to: '' })
-  const { data, error } = useApi<Summary>(`/dashboard/summary${query({ date_from: range.from, date_to: range.to })}`, 15_000)
+  const { data, error, stale } = useApi<Summary>(`/dashboard/summary${query({ date_from: range.from, date_to: range.to })}`, 15_000)
 
   const g = data?.global
   const daily = data ? dailyData(data.daily_series) : []
@@ -57,8 +57,8 @@ export default function Executive() {
         <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
       </PageTitle>
       <ErrorBox message={error} />
-      {!g ? !error && <Loading /> : (
-        <div className="space-y-4">
+      {!g ? !error && <Loading cards={5} cols="sm:grid-cols-2 lg:grid-cols-5" chart /> : (
+        <div className={`space-y-4 ${stale ? 'stale' : ''}`} aria-busy={stale}>
           <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child]:col-span-2">
             <Kpi label="Enlaces analizados" value={num(g.total_urls)} detail={`${num(g.pending_audit_count)} pendientes de auditoría`} />
             <Kpi label="Páginas bloqueadas" value={num(g.blocked_count)} detail={`${num(g.confirmed_fp_count)} eran legítimas (falsos positivos)`} />

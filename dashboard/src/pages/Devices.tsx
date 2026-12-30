@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { ErrorBox, Loading, PageTitle } from '../components/ui'
 import { dateTime, matches } from '../format'
 import { useApi } from '../hooks'
+import { confirmar } from '../components/confirm'
 import { supportsPause } from './Measurement'
 import { BRANCHES, type Device, type DeviceExtension } from '../types'
 
@@ -49,7 +50,10 @@ export default function Devices() {
 
   const toggle = async (d: Device) => {
     const pausar = !d.remote_paused
-    if (pausar && !confirm(`¿Pausar PhishGuard en ${d.pc_code} (${d.assigned_user})?\n\nEsa PC quedará SIN protección contra phishing hasta que la reanude. La orden llega en máx. 2 minutos y queda registrada a su nombre.`)) return
+    if (pausar && !await confirmar({
+      title: `¿Pausar PhishGuard en ${d.pc_code}?`, action: 'Pausar protección', danger: true,
+      message: `La PC de ${d.assigned_user} quedará SIN protección contra phishing hasta que la reanude.\n\nLa orden llega en máx. 2 minutos y queda registrada a su nombre.`,
+    })) return
     setBusy(d.id)
     setActionError('')
     setNotice('')
@@ -83,7 +87,7 @@ export default function Devices() {
       </PageTitle>
       <ErrorBox message={error || actionError} />
       {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
-      {!data ? !error && <Loading /> : (
+      {!data ? !error && <Loading cards={5} cols="grid-cols-2 md:grid-cols-5" rows={8} /> : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
             {tile('encendida', 'PC encendidas', count((d) => d.pc === 'encendida'), 'bg-good')}
@@ -115,7 +119,7 @@ export default function Devices() {
                       <td className="td whitespace-nowrap">{dateTime(d.extension_seen_at)}</td>
                       <td className="td">
                         {isAdmin && d.extension !== 'no_instalada' && (
-                          <button className="btn !py-1 whitespace-nowrap" disabled={busy === d.id} onClick={() => toggle(d)}
+                          <button className="btn btn-sm" disabled={busy === d.id} onClick={() => toggle(d)}
                             title={supportsPause(d.extension_version) ? undefined : 'Requiere la extensión 1.3.0 o superior'}>
                             {d.remote_paused ? <><Play size={14} /> Reanudar</> : <><Pause size={14} /> Pausar</>}
                           </button>

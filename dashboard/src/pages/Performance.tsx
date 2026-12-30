@@ -98,43 +98,53 @@ function ResourceChart({ title, unit, k, data }: { title: string; unit: string; 
   )
 }
 
-export default function Performance() {
+export default function Performance({ view }: { view: 'tiempos' | 'recursos' }) {
+  const tiempos = view === 'tiempos'
   const [range, setRange] = useState({ from: '', to: '' })
-  const { data, error } = useApi<Perf>(`/dashboard/oe2-performance${query({ date_from: range.from, date_to: range.to })}`, 30_000)
+  const { data, error, stale } = useApi<Perf>(`/dashboard/oe2-performance${query({ date_from: range.from, date_to: range.to })}`, 30_000)
 
   return (
     <>
-      <PageTitle title="Rendimiento" subtitle="Tiempos de respuesta y consumo de recursos frente a los límites establecidos.">
+      <PageTitle title={tiempos ? 'Tiempos de respuesta' : 'Consumo de recursos'}
+        subtitle={tiempos ? 'Cuánto tarda el análisis frente a los límites establecidos.' : 'CPU y memoria que añade PhishGuard frente a los límites establecidos.'}>
         <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
       </PageTitle>
       <ErrorBox message={error} />
-      {!data ? !error && <Loading /> : (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {!data ? !error && <Loading cards={2} cols="sm:grid-cols-2" chart rows={6} /> : (
+        <div className={`space-y-4 ${stale ? 'stale' : ''}`} aria-busy={stale}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {tiempos ? (<>
             <LatencyCard title="Análisis del modelo (T_inf)" s={data.global_latency.t_inf} over={overP95(data, 't_inf')} />
             <LatencyCard title="Respuesta completa (T_total)" s={data.global_latency.t_total} over={overP95(data, 't_total')} />
+            </>) : (<>
             <ResourceCard title="ΔCPU (operación − basal)" unit="%" k="delta_cpu_pct" data={data} />
             <ResourceCard title="ΔRAM (operación − basal)" unit="MB" k="delta_ram_mb" data={data} />
+            </>)}
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
+            {tiempos ? (<>
             <LatencyChart title="T_inf por estación" k="t_inf" data={data} />
             <LatencyChart title="T_total por estación" k="t_total" data={data} />
+            </>) : (<>
             <ResourceChart title="CPU: basal vs. operación" unit="%" k="delta_cpu_pct" data={data} />
             <ResourceChart title="RAM: basal vs. operación" unit="MB" k="delta_ram_mb" data={data} />
+            </>)}
           </div>
           <section className="card overflow-x-auto">
             <h2 className="mb-2 text-sm font-semibold text-ink">Detalle por estación</h2>
             <table className="w-full">
-              <thead><tr>{['Estación', 'Sede', 'n (T_inf)', 'T_inf prom / p95 (ms)', 'T_total prom / p95 (ms)', 'ΔCPU (%)', 'ΔRAM (MB)'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+              <thead><tr>{['Estación', 'Sede', ...(tiempos ? ['n (T_inf)', 'T_inf prom / p95 (ms)', 'T_total prom / p95 (ms)'] : ['ΔCPU (%)', 'ΔRAM (MB)'])].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
               <tbody>
                 {data.stations.map((s) => (
                   <tr key={s.pc_code}>
                     <td className="td font-mono">{s.pc_code}</td>
                     <td className="td">{s.branch}</td>
+                    {tiempos && <>
                     <td className="td">{s.t_inf.n}</td>
                     <td className="td">{num(s.t_inf.avg_ms, 2)} / {num(s.t_inf.p95_ms, 2)}</td>
                     <td className="td">{num(s.t_total.avg_ms, 2)} / {num(s.t_total.p95_ms, 2)}</td>
-                    {[s.delta_cpu_pct, s.delta_ram_mb].map((r, i) => (
+                    </>}
+                    {!tiempos && [s.delta_cpu_pct, s.delta_ram_mb].map((r, i) => (
                       <td key={i} className="td">{r.delta === null ? <Compliance ok={null} /> : <span className="flex items-center gap-2">{num(r.delta, 2)} <Compliance ok={r.ok} /></span>}</td>
                     ))}
                   </tr>

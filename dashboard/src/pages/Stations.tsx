@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { ErrorBox, Loading, Modal, PageTitle } from '../components/ui'
 import { dateTime, matches } from '../format'
 import { useApi } from '../hooks'
+import { confirmar } from '../components/confirm'
 import { BRANCHES, type Branch, type Station, type StationIn } from '../types'
 
 // last_seen_at solo se actualiza cuando la estación envía una URL a /predict.
@@ -84,7 +85,7 @@ function EditForm({ station, onClose, onSaved }: { station: Station; onClose: ()
 export default function Stations() {
   const { isAdmin } = useAuth()
   const [showAll, setShowAll] = useState(false)
-  const { data, error, reload } = useApi<Station[]>(showAll ? '/stations' : '/stations?connected=true', 15_000)
+  const { data, error, stale, reload } = useApi<Station[]>(showAll ? '/stations' : '/stations?connected=true', 15_000)
   const [branch, setBranch] = useState('')
   const [editing, setEditing] = useState<Station | null>(null)
   const close = useCallback(() => setEditing(null), [])
@@ -97,7 +98,10 @@ export default function Stations() {
 
   // Libera el código para que otro equipo pueda elegirlo (equipo cambiado, formateado o mal configurado).
   const unlink = async (s: Station) => {
-    if (!confirm(`¿Liberar ${s.pc_code}? Hágalo solo si la PC se cambió, se formateó o se configuró con un código equivocado. Su extensión y su agente de monitoreo dejarán de enviar datos hasta que se vuelvan a configurar.`)) return
+    if (!await confirmar({
+      title: `¿Liberar ${s.pc_code}?`, action: 'Liberar', danger: true,
+      message: 'Hágalo solo si la PC se cambió, se formateó o se configuró con un código equivocado. Su extensión y su agente de monitoreo dejarán de enviar datos hasta que se vuelvan a configurar.',
+    })) return
     setNotice('')
     setActionError('')
     try {
@@ -124,8 +128,8 @@ export default function Stations() {
       </PageTitle>
       <ErrorBox message={error || actionError} />
       {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
-      {!data ? !error && <Loading /> : (
-        <section className="card overflow-x-auto">
+      {!data ? !error && <Loading rows={8} /> : (
+        <section className={`card overflow-x-auto ${stale ? 'stale' : ''}`} aria-busy={stale}>
           {!rows.length && <p className="text-sm text-muted">{query ? 'Ninguna estación coincide con la búsqueda. Si nunca se conectó, marque «Incluir las que nunca se conectaron».' : 'No hay estaciones conectadas para mostrar.'}</p>}
           <table className="w-full">
             <thead><tr>{['Estado', 'Código PC', 'Extensión', 'Trabajador', 'Equipo (nombre e IP)', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
@@ -147,9 +151,9 @@ export default function Stations() {
                     <td className="td whitespace-nowrap">{dateTime(s.last_seen_at)}</td>
                     <td className="td">
                       {isAdmin && (
-                        <div className="flex flex-col items-start gap-1">
-                          <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>
-                          {(s.device_linked || s.agent_linked) && <button className="btn !py-1" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
+                        <div className="flex w-22 flex-col gap-1">
+                          <button className="btn btn-sm" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>
+                          {(s.device_linked || s.agent_linked) && <button className="btn btn-sm" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
                         </div>
                       )}
                     </td>

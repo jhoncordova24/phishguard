@@ -10,12 +10,15 @@ import '@fontsource/ibm-plex-sans/600.css'
 import '@fontsource/ibm-plex-mono/400.css'
 import './index.css'
 import Devices from './pages/Devices'
-import Events from './pages/Events'
+import Events, { Blocked } from './pages/Events'
 import Executive from './pages/Executive'
 import Login from './pages/Login'
 import MeasurementPage from './pages/Measurement'
 import Performance from './pages/Performance'
+import Reports from './pages/Reports'
+import Sites from './pages/Sites'
 import Stations from './pages/Stations'
+import Whitelist from './pages/Whitelist'
 
 function Private() {
   return useAuth().user ? <Layout /> : <Navigate to="/login" replace />
@@ -30,7 +33,12 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<Private />}>
             <Route index element={<Executive />} />
             <Route path="equipos" element={<Devices />} />
-            <Route path="desempeno" element={<Performance />} />
+            <Route path="sedes" element={<Sites />} />
+            <Route path="bloqueos" element={<Blocked />} />
+            <Route path="lista-blanca" element={<Whitelist />} />
+            <Route path="tiempos" element={<Performance key="t" view="tiempos" />} />
+            <Route path="recursos" element={<Performance key="r" view="recursos" />} />
+            <Route path="reportes" element={<Reports />} />
             <Route path="medicion" element={<MeasurementPage />} />
             <Route path="estaciones" element={<Stations />} />
             <Route path="auditoria" element={<Events />} />
