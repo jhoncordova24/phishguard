@@ -17,6 +17,9 @@ function Kpi({ label, value, detail }: { label: string; value: string; detail: s
   )
 }
 
+/** «2026-12-03» → «03/12». */
+const shortDate = (iso: string) => iso.slice(5).split('-').reverse().join('/')
+
 /** La API solo devuelve días con eventos: se rellenan los huecos con ceros. */
 function dailyData(series: Summary['daily_series']) {
   if (!series.length) return []
@@ -58,19 +61,19 @@ export default function Executive() {
         <div className="space-y-4">
           <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child]:col-span-2">
             <Kpi label="Enlaces analizados" value={num(g.total_urls)} detail={`${num(g.pending_audit_count)} pendientes de auditoría`} />
-            <Kpi label="Amenazas bloqueadas" value={num(g.blocked_count)} detail={`De ${num(g.tiw_count)} intentos (TIW)`} />
-            <Kpi label="Incidentes consumados" value={num(g.ip_count)} detail="Falsos negativos confirmados (IP)" />
+            <Kpi label="Páginas bloqueadas" value={num(g.blocked_count)} detail={`${num(g.confirmed_fp_count)} eran legítimas (falsos positivos)`} />
+            <Kpi label="Phishing no detectado" value={num(g.ip_count)} detail="Incidentes consumados (IP)" />
             <Kpi label="Tasa de incidentes" value={`${num(g.tip_pct, 2)} %`}
-              detail={`Sin ${num(g.confirmed_fp_count)} falsos positivos: ${num(g.tip_pct_excluding_fp, 2)} %`} />
+              detail={`No detectado sobre ${num(g.tiw_count)} intentos. Sin falsos positivos: ${num(g.tip_pct_excluding_fp, 2)} %`} />
             <Kpi label="Tiempo de análisis" value={`${num(g.avg_t_inf_ms, 2)} ms`} detail={`Total en el navegador: ${num(g.avg_t_total_ms, 2)} ms`} />
           </div>
 
           <ChartCard title="Evolución diaria" note="Enlaces permitidos (incluye lista blanca) frente a intentos de phishing bloqueados" empty={noData}>
             <AreaChart data={daily} margin={{ left: -10, right: 10 }}>
               <CartesianGrid stroke={COLORS.grid} vertical={false} />
-              <XAxis dataKey="date" {...axisProps} />
+              <XAxis dataKey="date" {...axisProps} tickFormatter={shortDate} />
               <YAxis allowDecimals={false} {...axisProps} />
-              <Tooltip {...tooltipProps} />
+              <Tooltip {...tooltipProps} labelFormatter={(d) => shortDate(String(d))} />
               <Legend {...legendProps} />
               <Area dataKey="legit" name="No bloqueadas" stroke={COLORS.allowed} fill={COLORS.allowed} fillOpacity={0.15} strokeWidth={2} dot={daily.length === 1} />
               <Area dataKey="blocked" name="Phishing bloqueado" stroke={COLORS.blocked} fill={COLORS.blocked} fillOpacity={0.2} strokeWidth={2} dot={daily.length === 1} />
@@ -78,7 +81,7 @@ export default function Executive() {
           </ChartCard>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <ChartCard title="Bloqueos e incidentes por sede" empty={noData}>
+            <ChartCard title="Bloqueos y phishing no detectado por sede" empty={noData}>
               <BarChart data={branches} margin={{ left: -10 }} barGap={2}>
                 <CartesianGrid stroke={COLORS.grid} vertical={false} />
                 <XAxis dataKey="branch" {...axisProps} />
@@ -86,7 +89,7 @@ export default function Executive() {
                 <Tooltip {...tooltipProps} />
                 <Legend {...legendProps} />
                 <Bar dataKey="blocked" name="Bloqueos" fill={COLORS.blocked} radius={[4, 4, 0, 0]} maxBarSize={36} />
-                <Bar dataKey="incidents" name="Incidentes (IP)" fill={COLORS.incident} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="incidents" name="Phishing no detectado" fill={COLORS.incident} radius={[4, 4, 0, 0]} maxBarSize={36} />
               </BarChart>
             </ChartCard>
             <ChartCard title="Distribución de acciones" empty={noData}>
@@ -107,7 +110,7 @@ export default function Executive() {
               <summary className="cursor-pointer text-ink">Ver tabla de la evolución diaria</summary>
               <table className="mt-2 w-full max-w-md">
                 <thead><tr><th className="th">Fecha</th><th className="th">No bloqueadas</th><th className="th">Bloqueadas</th></tr></thead>
-                <tbody>{daily.map((d) => <tr key={d.date}><td className="td">{d.date}</td><td className="td">{d.legit}</td><td className="td">{d.blocked}</td></tr>)}</tbody>
+                <tbody>{daily.map((d) => <tr key={d.date}><td className="td">{shortDate(d.date)}</td><td className="td">{d.legit}</td><td className="td">{d.blocked}</td></tr>)}</tbody>
               </table>
             </details>
           )}

@@ -16,7 +16,7 @@ const ACTION_TONE = { allowed: 'text-s1', blocked: 'text-s2', whitelisted: 'text
 // Mismas reglas que PATCH /events/{id}/audit: FP solo si se bloqueó; FN solo si se cargó.
 const options = (e: EventOut): AuditStatus[] =>
   ['verified_ok', e.action_taken === 'blocked' ? 'confirmed_fp' : 'confirmed_fn', 'pending']
-const SHORT: Record<AuditStatus, string> = { verified_ok: 'OK', confirmed_fp: 'FP', confirmed_fn: 'FN', pending: 'Pend.' }
+const SHORT: Record<AuditStatus, string> = { verified_ok: 'Correcto', confirmed_fp: 'Falso +', confirmed_fn: 'Falso −', pending: 'Pendiente' }
 
 function EventsTable() {
   const { isAdmin } = useAuth()
@@ -83,8 +83,8 @@ function EventsTable() {
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="input w-full max-w-md" aria-label="Fuente de verificación" maxLength={256} value={source}
-          onChange={(e) => setSource(e.target.value)} placeholder="Fuente de verificación para las próximas marcas (ej. VirusTotal)" />
-        <span className="text-xs text-muted">El CSV usa los filtros activos e incluye todas las páginas.</span>
+          onChange={(e) => setSource(e.target.value)} placeholder="¿Con qué verificó? Ej. VirusTotal (opcional)" />
+        <span className="text-xs text-muted">Se guarda en los resultados que marque desde ahora. El CSV usa los filtros activos e incluye todas las páginas.</span>
       </div>
 
       <ErrorBox message={actionError || error} />
@@ -92,26 +92,25 @@ function EventsTable() {
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
           <table className="w-full">
-            <thead><tr>{['Fecha (Perú)', 'Estación / usuario', 'URL', 'Acción', 'Prob.', 'T_inf / T_total (ms)', 'Auditoría', 'Marcar resultado'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+            <thead><tr>{['Fecha (Perú)', 'Estación / usuario', 'URL', 'Acción / riesgo', 'T_inf / T_total (ms)', 'Resultado de la auditoría'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {data.items.map((e) => (
                 <tr key={e.id} className="hover:bg-subtle">
-                  <td className="td whitespace-nowrap">{dateTime(e.created_at)}</td>
+                  <td className="td w-28">{dateTime(e.created_at)}</td>
                   <td className="td whitespace-nowrap">
                     <div className="font-mono">{e.pc_code}</div>
                     <div className="text-xs text-muted">{e.assigned_user} · {e.branch}</div>
                   </td>
                   {/* Texto plano a propósito: nunca enlazar una URL potencialmente maliciosa. */}
-                  <td className="td"><div className="w-64 truncate font-mono text-xs" title={e.url}>{e.url}</div></td>
-                  <td className={`td font-medium whitespace-nowrap ${ACTION_TONE[e.action_taken]}`}>{ACTION_LABEL[e.action_taken]}</td>
-                  <td className="td whitespace-nowrap">{pct(e.probability)}</td>
-                  <td className="td whitespace-nowrap">{num(e.t_inf_ms, 2)} / {num(e.t_total_ms, 1)}</td>
-                  <td className="td whitespace-nowrap">
-                    {AUDIT_LABEL[e.audit_status]}
-                    {e.audit_source && <div className="max-w-40 truncate text-xs text-muted" title={e.audit_source}>{e.audit_source}</div>}
+                  <td className="td"><div className="w-52 truncate font-mono text-xs" title={e.url}>{e.url}</div></td>
+                  <td className={`td font-medium whitespace-nowrap ${ACTION_TONE[e.action_taken]}`}>{ACTION_LABEL[e.action_taken]}
+                    {e.probability != null && <div className="text-xs font-normal text-muted">{pct(e.probability)} de riesgo</div>}
                   </td>
+                  <td className="td whitespace-nowrap">{num(e.t_inf_ms, 2)} / {num(e.t_total_ms, 1)}</td>
                   <td className="td">
-                    <div className="flex gap-1">
+                    <div>{AUDIT_LABEL[e.audit_status]}</div>
+                    {e.audit_source && <div className="w-56 truncate text-xs text-muted" title={e.audit_source}>{e.audit_source}</div>}
+                    <div className="mt-1 flex gap-1">
                       {options(e).map((o) => (
                         <button key={o} className={`btn !px-2 !py-1 !text-xs ${e.audit_status === o ? 'btn-primary' : ''}`}
                           title={AUDIT_LABEL[o]} disabled={busy} onClick={() => audit(e, o)}>{SHORT[o]}</button>
@@ -126,7 +125,7 @@ function EventsTable() {
                   </td>
                 </tr>
               ))}
-              {!data.items.length && <tr><td className="td py-8 text-center text-muted" colSpan={8}>No hay eventos con esos filtros.</td></tr>}
+              {!data.items.length && <tr><td className="td py-8 text-center text-muted" colSpan={6}>No hay eventos con esos filtros.</td></tr>}
             </tbody>
           </table>
           <div className="mt-3 flex items-center justify-between text-sm text-muted">

@@ -23,10 +23,12 @@ const Dot = ({ tone }: { tone: string }) => <span className={`mr-2 inline-block 
 
 function pcCell(d: Device) {
   if (d.pc === 'encendida') return <><Dot tone="bg-good" />Encendida</>
-  const detalle = d.has_agent
-    ? `Apagada o sin red${d.agent_seen_at ? ` · última señal ${dateTime(d.agent_seen_at)}` : ''}`
-    : 'Sin señal (sin agente instalado)'
-  return <><Dot tone="bg-muted/40" /><span className="text-muted">{detalle}</span></>
+  return (
+    <>
+      <Dot tone="bg-muted/40" /><span className="text-muted">{d.has_agent ? 'Apagada o sin red' : 'Sin señal (sin agente)'}</span>
+      {d.has_agent && d.agent_seen_at && <span className="block text-xs text-muted">desde {dateTime(d.agent_seen_at)}</span>}
+    </>
+  )
 }
 
 export default function Devices() {
@@ -94,7 +96,7 @@ export default function Devices() {
             {view && <p className="mb-3 text-sm text-muted">Filtrando por un indicador. <button className="underline" onClick={() => setView('')}>Ver todas</button></p>}
             {!rows.length && <p className="text-sm text-muted">Ningún equipo coincide con el filtro.</p>}
             <table className="w-full">
-              <thead><tr>{['Código PC', 'Trabajador', 'Sede', 'PC', 'Extensión PhishGuard', 'Versión', 'Última señal', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+              <thead><tr>{['Código PC', 'Trabajador', 'PC', 'Extensión PhishGuard', 'Última señal de la extensión', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((d) => {
                   const [label, tone, help] = EXTENSION[d.extension]
@@ -103,14 +105,13 @@ export default function Devices() {
                   return (
                     <tr key={d.id} className="hover:bg-subtle">
                       <td className="td font-mono whitespace-nowrap" title={d.hostname ?? undefined}>{d.pc_code}</td>
-                      <td className="td whitespace-nowrap">{d.assigned_user}<span className="block text-xs text-muted">{d.area}</span></td>
-                      <td className="td whitespace-nowrap">{d.branch}</td>
+                      <td className="td whitespace-nowrap">{d.assigned_user}<span className="block text-xs text-muted">{d.area} · {d.branch}</span></td>
                       <td className="td whitespace-nowrap">{pcCell(d)}</td>
                       <td className="td" title={help}>
                         <span className={`inline-flex items-center whitespace-nowrap ${d.extension === 'pausada' ? 'font-medium text-bad' : ''}`}><Dot tone={tone} />{label}</span>
+                        {d.extension_version && <span className="block text-xs text-muted">versión {d.extension_version}</span>}
                         {pausedBy && <span className="block text-xs text-muted">{pausedBy}</span>}
                       </td>
-                      <td className="td font-mono whitespace-nowrap">{d.extension_version ?? '—'}</td>
                       <td className="td whitespace-nowrap">{dateTime(d.extension_seen_at)}</td>
                       <td className="td">
                         {isAdmin && d.extension !== 'no_instalada' && (

@@ -185,6 +185,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
   const { run, server, stations } = data
   const listas = stations.filter(ready).length
   const contaminadas = stations.filter((s) => s.events_in_basal > 0)
+  const enCurso = LIVE.includes(run.status) // el estado del agente solo importa antes de terminar
 
   const cancel = async () => {
     if (!confirm(`¿Cancelar la medición #${run.id}? Los agentes dejan de medir en 1 minuto. Las extensiones que aún no se pausaron ya no lo harán; las que ya están en pausa vuelven solas al terminar la basal programada.`)) return
@@ -217,7 +218,6 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
           Basal {dateTime(run.start_at)} → {dateTime(run.basal_end)} · Operación hasta {dateTime(run.end_at)}
         </span>
         {isAdmin && LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={cancel}>Cancelar medición</button>}
-        {isAdmin && !LIVE.includes(run.status) && <button className="btn !py-1 ml-auto" onClick={remove}><Trash2 size={14} /> Eliminar medición y sus muestras</button>}
       </div>
       <ErrorBox message={actionError} />
       {LIVE.includes(run.status) && (
@@ -233,14 +233,14 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
         </p>
       )}
       <table className="w-full">
-        <thead><tr>{['Equipo', 'Sede', 'Extensión', 'Programación', 'Agente de monitoreo', 'Muestras basal', 'Muestras operación', 'Páginas en basal'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{['Equipo', 'Sede', 'Extensión', 'Programación', ...(enCurso ? ['Agente de monitoreo'] : []), 'Muestras basal', 'Muestras operación', 'Páginas en basal'].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           <tr className="hover:bg-subtle">
             <td className="td whitespace-nowrap"><span className="inline-flex items-center gap-1 font-medium"><Server size={14} /> Servidor</span></td>
             <td className="td text-muted">—</td>
             <td className="td text-muted">—</td>
             <td className="td text-muted">—</td>
-            <td className="td whitespace-nowrap"><Yes ok={server.agent_ready} yes="Listo" no={server.agent_seen_at ? `Sin señal desde ${dateTime(server.agent_seen_at)}` : 'Sin señal'} /></td>
+            {enCurso && <td className="td whitespace-nowrap"><Yes ok={server.agent_ready} yes="Listo" no={server.agent_seen_at ? `Sin señal desde ${dateTime(server.agent_seen_at)}` : 'Sin señal'} /></td>}
             <td className="td text-right font-mono">{num(server.basal_samples)}</td>
             <td className="td text-right font-mono">{num(server.operacion_samples)}</td>
             <td className="td text-muted">—</td>
@@ -255,7 +255,7 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
                   : <span className="text-warn" title="Actualice la extensión a 1.3.0 y pulse Recargar">{s.extension_version ?? 'Sin dato'} · actualizar</span>}
               </td>
               <td className="td whitespace-nowrap"><Yes ok={s.schedule_received} yes="Recibida" no="Pendiente" /></td>
-              <td className="td whitespace-nowrap"><Yes ok={s.agent_ready} yes="Listo" no={s.agent_seen_at ? `Sin señal desde ${dateTime(s.agent_seen_at)}` : 'No instalado'} /></td>
+              {enCurso && <td className="td whitespace-nowrap"><Yes ok={s.agent_ready} yes="Listo" no={s.agent_seen_at ? `Sin señal desde ${dateTime(s.agent_seen_at)}` : 'No instalado'} /></td>}
               <td className="td text-right font-mono">{num(s.basal_samples)}</td>
               <td className="td text-right font-mono">{num(s.operacion_samples)}</td>
               <td className={`td text-right font-mono ${s.events_in_basal ? 'text-bad font-semibold' : ''}`}>{num(s.events_in_basal)}</td>
@@ -265,9 +265,14 @@ function Progress({ runId, isAdmin, onChanged, onDeleted }: { runId: number; isA
       </table>
       <p className="mt-3 text-xs text-muted">
         Se listan las estaciones activas con extensión vinculada. «Programación: Pendiente» se corrige sola en máx. 2 min si
-        Chrome está abierto. «Agente: No instalado» requiere ejecutar una vez <span className="font-mono">analysis\instalar_medicion_programada.bat</span> en esa PC.
+        Chrome está abierto.{enCurso && <> «Agente: No instalado» requiere ejecutar una vez <span className="font-mono">analysis\instalar_medicion_programada.bat</span> en esa PC.</>}
       </p>
       <Results progress={data} />
+      {isAdmin && !enCurso && (
+        <button className="mt-4 flex cursor-pointer items-center gap-1 text-xs text-muted hover:text-bad" onClick={remove}>
+          <Trash2 size={12} /> Eliminar medición y sus muestras
+        </button>
+      )}
     </section>
   )
 }

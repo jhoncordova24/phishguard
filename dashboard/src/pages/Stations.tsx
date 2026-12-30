@@ -114,7 +114,7 @@ export default function Stations() {
       <PageTitle title="Estaciones y Usuarios" subtitle={`${rows.length} estaciones · ${online} en línea (actividad en los últimos 5 min)`}>
         {!isAdmin && <span className="flex items-center gap-1 text-xs text-warn"><Lock size={14} /> Solo lectura (auditor)</span>}
         <label className="flex items-center gap-2 text-sm text-ink">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar sin conexión
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Incluir las que nunca se conectaron
         </label>
         <input type="search" className="input" aria-label="Buscar estación" placeholder="Buscar PC, trabajador, área o IP…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select className="input" aria-label="Filtrar por sede" value={branch} onChange={(e) => setBranch(e.target.value)}>
@@ -126,9 +126,9 @@ export default function Stations() {
       {notice && <p role="status" className="mb-3 text-sm text-good">{notice}</p>}
       {!data ? !error && <Loading /> : (
         <section className="card overflow-x-auto">
-          {!rows.length && <p className="text-sm text-muted">{query ? 'Ninguna estación coincide con la búsqueda. Si está sin conexión, marque «Mostrar sin conexión».' : 'No hay estaciones conectadas para mostrar.'}</p>}
+          {!rows.length && <p className="text-sm text-muted">{query ? 'Ninguna estación coincide con la búsqueda. Si nunca se conectó, marque «Incluir las que nunca se conectaron».' : 'No hay estaciones conectadas para mostrar.'}</p>}
           <table className="w-full">
-            <thead><tr>{['Estado', 'Código PC', 'Extensión', 'Trabajador', 'Área', 'Sede', 'IP', 'Hostname', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+            <thead><tr>{['Estado', 'Código PC', 'Extensión', 'Trabajador', 'Equipo (nombre e IP)', 'Última actividad', ''].map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((s) => {
                 const [label, dot] = status(s)
@@ -142,15 +142,12 @@ export default function Stations() {
                         : <span className="text-muted">Libre</span>}
                       {s.agent_linked && <span className="block text-xs text-muted">{s.device_linked ? 'extensión + monitor' : 'solo monitor'}</span>}
                     </td>
-                    <td className="td">{s.assigned_user}</td>
-                    <td className="td">{s.area}</td>
-                    <td className="td">{s.branch}</td>
-                    <td className="td font-mono">{s.ip_address ?? '—'}</td>
-                    <td className="td">{s.hostname ?? '—'}</td>
+                    <td className="td">{s.assigned_user}<span className="block text-xs text-muted">{s.area} · {s.branch}</span></td>
+                    <td className="td">{s.hostname ?? '—'}<span className="block font-mono text-xs text-muted">{s.ip_address ?? '—'}</span></td>
                     <td className="td whitespace-nowrap">{dateTime(s.last_seen_at)}</td>
                     <td className="td">
                       {isAdmin && (
-                        <div className="flex gap-2">
+                        <div className="flex flex-col items-start gap-1">
                           <button className="btn !py-1" onClick={() => setEditing(s)}><Pencil size={14} /> Editar</button>
                           {(s.device_linked || s.agent_linked) && <button className="btn !py-1" onClick={() => unlink(s)}><Unlink size={14} /> Liberar</button>}
                         </div>

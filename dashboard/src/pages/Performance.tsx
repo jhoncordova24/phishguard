@@ -7,12 +7,12 @@ import { COLORS, num } from '../format'
 import { useApi } from '../hooks'
 import type { LatencyStats, Performance as Perf, Resources } from '../types'
 
-function LatencyCard({ title, s }: { title: string; s: LatencyStats }) {
+function LatencyCard({ title, s, over }: { title: string; s: LatencyStats; over: number }) {
   return (
     <div className="card">
       <div className="text-sm font-semibold text-ink">{title}</div>
       <div className="text-xs text-muted">Umbral &lt; {s.threshold_ms} ms · n = {num(s.n)}</div>
-      {([['Promedio', s.avg_ms, s.avg_ok], ['p95', s.p95_ms, s.p95_ok]] as const).map(([label, v, ok]) => (
+      {([['Promedio', s.avg_ms, s.avg_ok], ['El 95 % tarda como máximo (p95)', s.p95_ms, s.p95_ok]] as const).map(([label, v, ok]) => (
         <div key={label} className="mt-3 flex items-end justify-between gap-2">
           <div>
             <div className="text-xs text-muted">{label}</div>
@@ -24,6 +24,7 @@ function LatencyCard({ title, s }: { title: string; s: LatencyStats }) {
       <div className="mt-3 text-xs text-muted">
         {s.n ? `${num(s.pct_under_threshold, 1)} % bajo el umbral · máx. ${num(s.max_ms, 2)} ms` : 'Sin mediciones'}
       </div>
+      {over > 0 && <div className="mt-1 text-xs text-warn">{over === 1 ? '1 estación supera' : `${over} estaciones superan`} el umbral en su p95</div>}
     </div>
   )
 }
@@ -55,6 +56,9 @@ function ResourceCard({ title, unit, k, data }: { title: string; unit: string; k
     </div>
   )
 }
+
+/** Estaciones cuyo p95 no cumple, aunque el global sí. */
+const overP95 = (data: Perf, k: 't_inf' | 't_total') => data.stations.filter((s) => s[k].p95_ok === false).length
 
 function LatencyChart({ title, k, data }: { title: string; k: 't_inf' | 't_total'; data: Perf }) {
   const rows = data.stations.map((s) => ({ pc: s.pc_code, avg: s[k].avg_ms, p95: s[k].p95_ms }))
@@ -107,8 +111,8 @@ export default function Performance() {
       {!data ? !error && <Loading /> : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <LatencyCard title="Análisis del modelo (T_inf)" s={data.global_latency.t_inf} />
-            <LatencyCard title="Respuesta completa (T_total)" s={data.global_latency.t_total} />
+            <LatencyCard title="Análisis del modelo (T_inf)" s={data.global_latency.t_inf} over={overP95(data, 't_inf')} />
+            <LatencyCard title="Respuesta completa (T_total)" s={data.global_latency.t_total} over={overP95(data, 't_total')} />
             <ResourceCard title="ΔCPU (operación − basal)" unit="%" k="delta_cpu_pct" data={data} />
             <ResourceCard title="ΔRAM (operación − basal)" unit="MB" k="delta_ram_mb" data={data} />
           </div>

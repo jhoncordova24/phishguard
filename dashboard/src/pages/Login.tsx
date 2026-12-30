@@ -50,7 +50,7 @@ export default function Login() {
 
         <form onSubmit={submit} className="m-auto w-full max-w-sm py-10">
           <h1 className="text-3xl font-semibold">Iniciar sesión</h1>
-          <p className="mt-2 mb-8 text-sm text-muted">Ingresa con tu cuenta del panel de seguridad.</p>
+          <p className="mt-2 mb-8 text-sm text-muted">Ingrese con su cuenta del panel de seguridad.</p>
           <ErrorBox message={error} />
           <label className="mb-4 block text-sm font-medium">
             Usuario
